@@ -3,7 +3,7 @@ import { ArrowRight, Cog, Earth, Link as LinkIcon, Plus } from '@strapi/icons';
 import { useSortable } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { isEmpty, isNumber } from 'lodash';
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useContext, useEffect, useRef } from 'react';
 import { useIntl } from 'react-intl';
 import { useTheme } from 'styled-components';
 import { useIsMobile } from '@strapi/strapi/admin';
@@ -30,6 +30,7 @@ import { List } from '../NavigationItemList';
 import { ItemCardBadge } from './ItemCardBadge';
 import { ItemCardHeader } from './ItemCardHeader';
 import { ItemCardRemovedOverlay } from './ItemCardRemovedOverlay';
+import { PathConflictsContext } from './pathConflictsContext';
 import Wrapper from './Wrapper';
 
 export { getNavigationItemSortableId } from '../../../../utils/dnd';
@@ -128,6 +129,12 @@ export const Item: React.FC<Props> = ({
   const hasChildren = !isEmpty(item.items) && !displayChildren;
   const isManualPath = item.isManualPath;
   const pathIsReserved = !isExternal && pathReserved(mappedItem.path);
+  const conflictingViewIds = useContext(PathConflictsContext);
+  const pathConflicts =
+    !isExternal &&
+    !pathIsReserved &&
+    item.viewId !== undefined &&
+    conflictingViewIds.has(item.viewId);
   const absolutePath = isExternal
     ? undefined
     : navigationAbsolutePath(levelPath, mappedItem.path, !!isManualPath);
@@ -269,14 +276,18 @@ export const Item: React.FC<Props> = ({
           overflow: 'hidden',
           backgroundColor: pathIsReserved
             ? theme.colors.danger100
-            : mappedItem.isSearchActive
-              ? theme.colors.secondary100
-              : undefined,
+            : pathConflicts
+              ? theme.colors.warning100
+              : mappedItem.isSearchActive
+                ? theme.colors.secondary100
+                : undefined,
           borderColor: pathIsReserved
             ? theme.colors.danger600
-            : mappedItem.isSearchActive
-              ? theme.colors.secondary200
-              : undefined,
+            : pathConflicts
+              ? theme.colors.warning600
+              : mappedItem.isSearchActive
+                ? theme.colors.secondary200
+                : undefined,
           transition: 'background-color 0.3s ease-in',
         }}
       >

@@ -2,7 +2,7 @@ import { Data } from '@strapi/strapi';
 import { Layouts, Page, useNotification } from '@strapi/strapi/admin';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { first } from 'lodash';
-import { SyntheticEvent, useEffect, useState } from 'react';
+import { SyntheticEvent, useEffect, useMemo, useState } from 'react';
 import { useIntl } from 'react-intl';
 
 import { NavigationSchema } from '../../api/validators';
@@ -16,6 +16,7 @@ import NavigationItemPopUp from './components/NavigationItemPopup';
 import { Search } from './components/NavigationContentHeader/Search';
 import {
   useConfig,
+  usePathConflictGuard,
   useInvalidateQueries,
   useLocales,
   useNavigationItemPopup,
@@ -26,7 +27,9 @@ import {
   useUpdateNavigation,
 } from './hooks';
 import { getPendingAction, transformItemToViewPayload } from './utils';
-import { reservedPathTitles } from './utils/path';
+import { conflictingViewIds, reservedPathTitles } from './utils/path';
+import { serverErrorMessage } from './utils/serverError';
+import { PathConflictsContext } from './components/NavigationItemListItem/pathConflictsContext';
 import { ManageNavigationItems } from './components/NavigationContentHeader/ManageNavigationItems';
 import { NavigationEmptyState } from './components/NavigationEmptyState';
 import { appendViewId } from './utils/appendViewId';
@@ -39,6 +42,7 @@ const Inner = () => {
 
   const navigationsQuery = useNavigations();
   const configQuery = useConfig();
+  const { strictMode, blocksSave } = usePathConflictGuard();
   const purgeMutation = usePurgeNavigation();
 
   const { toggleNotification } = useNotification();
@@ -69,11 +73,18 @@ const Inner = () => {
 
   const pending = getPendingAction([navigationsQuery, { isPending: isLoadingForPermissions }]);
 
+  const conflictingIds = useMemo(
+    () => conflictingViewIds(currentNavigation?.items ?? [], strictMode),
+    [currentNavigation, strictMode]
+  );
+
   const updateNavigationMutation = useUpdateNavigation({
     onError: (error: any) => {
       toggleNotification({
         type: 'danger',
-        message: formatMessage(getTrad('notification.navigation.update.error')),
+        message:
+          serverErrorMessage(error) ??
+          formatMessage(getTrad('notification.navigation.update.error')),
       });
 
       try {
@@ -110,6 +121,10 @@ const Inner = () => {
           titles: reservedTitles.join(', '),
         }),
       });
+      return;
+    }
+
+    if (blocksSave(currentNavigation.items ?? [])) {
       return;
     }
 
@@ -239,17 +254,19 @@ const Inner = () => {
               setCurrentNavigation={setCurrentNavigation}
             />
           ) : (
-            <List
-              items={listItems}
-              onItemLevelAdd={addNewNavigationItem}
-              onItemEdit={editNavigationItem}
-              onItemSubmit={handleSubmitNavigationItem}
-              displayFlat={!isSearchEmpty}
-              isParentAttachedToMenu
-              permissions={{ canUpdate, canAccess }}
-              structurePrefix=""
-              locale={currentLocale ?? ''}
-            />
+            <PathConflictsContext.Provider value={conflictingIds}>
+              <List
+                items={listItems}
+                onItemLevelAdd={addNewNavigationItem}
+                onItemEdit={editNavigationItem}
+                onItemSubmit={handleSubmitNavigationItem}
+                displayFlat={!isSearchEmpty}
+                isParentAttachedToMenu
+                permissions={{ canUpdate, canAccess }}
+                structurePrefix=""
+                locale={currentLocale ?? ''}
+              />
+            </PathConflictsContext.Provider>
           )}
 
           {isItemPopupVisible && currentLocale && currentNavigation && (

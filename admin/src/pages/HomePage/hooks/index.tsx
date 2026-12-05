@@ -5,4 +5,5 @@ export * from './useLocales';
 export * from './useNavigationItemPopup';
 export * from './useSearch';
 export * from './useSettingsPermissions';
+export * from './usePathConflictGuard';
 export * from './usePluginMediaQuery';

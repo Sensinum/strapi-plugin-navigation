@@ -78,6 +78,7 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       pathDefaultFields,
       allowedLevels,
       preferCustomContentTypes,
+      strictMode,
     } = config;
 
     const isGQLPluginEnabled = !!context.strapi.plugin('graphql');
@@ -108,6 +109,7 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       isGQLPluginEnabled: viaSettingsPage ? isGQLPluginEnabled : undefined,
       cascadeMenuAttached,
       preferCustomContentTypes,
+      strictMode,
     };
 
     if (additionalFields.includes('audience')) {
@@ -406,6 +408,10 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
 
     const { name, visible, items } = payload;
 
+    // Checked on the submitted tree before the first write, so a rejected save changes nothing.
+    const strictMode = await commonService.isStrictMode();
+    commonService.assertNoPathConflicts({ navigationItems: items ?? [], strictMode });
+
     const currentNavigation = await repository.findOne({
       filters: { documentId: payload.documentId },
       locale: payload.locale,
@@ -452,6 +458,7 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
         navigationItems: items ?? [],
         masterEntity: currentNavigation,
         prevAction: {},
+        strictMode,
       })
       .then(prepareAuditLog)
       .then(async (actionType) => {

@@ -1,4 +1,5 @@
 import { UID } from '@strapi/strapi';
+import type { PathConflictItem } from '../../../../shared/navigationPathConflicts';
 import { CreateBranchNavigationItemDTO, NavigationDTO, NavigationItemDTO } from '../../dtos';
 import { NavigationDBSchema, NavigationItemDBSchema, NavigationItemsDBSchema } from '../../schemas';
 import {
@@ -56,6 +57,13 @@ export interface UpdateBranchInput {
   action: NavigationAction;
   depth?: number;
   depthMax?: number;
+  /** Strict mode replaces the sibling check with the navigation-wide check run before any write. */
+  strictMode?: boolean;
+}
+
+export interface AssertNoPathConflictsInput {
+  navigationItems: PathConflictItem[];
+  strictMode: boolean;
 }
 
 export interface AnalyzeBranchInput {
@@ -69,6 +77,7 @@ export interface AnalyzeBranchInput {
   prevAction: NavigationAction;
   depth?: number;
   depthMax?: number;
+  strictMode?: boolean;
 }
 
 export interface EmitEventInput<TEvent, TEntity> {

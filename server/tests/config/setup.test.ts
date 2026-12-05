@@ -58,7 +58,65 @@ describe('Navigation', () => {
             isCacheEnabled: expect.any(Boolean),
             pathDefaultFields: expect.any(Object),
             preferCustomContentTypes: false,
+            strictMode: false,
           });
+        });
+
+        it('should keep strict mode enabled when the database has it enabled', async () => {
+          // Given
+          getStore.mockReturnValue({ strictMode: true });
+          getFromConfig.mockReturnValue(undefined);
+          getContentTypes.mockReturnValue({});
+
+          // When
+          const result = await configSetup({ strapi });
+
+          // Then
+          expect(result).toHaveProperty('strictMode', true);
+        });
+
+        it('should upgrade a configuration saved before strict mode existed without failing', async () => {
+          // Given: the stored config of an existing server, written before `strictMode` was added
+          getStore.mockReturnValue({
+            additionalFields: [],
+            allowedLevels: 2,
+            contentTypes: [],
+            contentTypesNameFields: {},
+            contentTypesPopulate: {},
+            defaultContentType: '',
+            gql: { navigationItemRelated: [] },
+            pathDefaultFields: {},
+            cascadeMenuAttached: true,
+            preferCustomContentTypes: false,
+            isCacheEnabled: false,
+          });
+          getFromConfig.mockReturnValue(undefined);
+          getContentTypes.mockReturnValue({});
+
+          // When
+          const result = await configSetup({ strapi });
+
+          // Then: the upgrade keeps today's behaviour and persists the new field
+          expect(result).toHaveProperty('strictMode', false);
+          expect(setStore).toHaveBeenCalledWith({
+            key: 'config',
+            value: expect.objectContaining({ strictMode: false }),
+          });
+        });
+
+        it('should use the code config for strict mode when the database is empty', async () => {
+          // Given
+          getStore.mockReturnValue(null);
+          getFromConfig.mockImplementation((key: string) =>
+            key === 'strictMode' ? true : undefined
+          );
+          getContentTypes.mockReturnValue({});
+
+          // When
+          const result = await configSetup({ strapi });
+
+          // Then
+          expect(result).toHaveProperty('strictMode', true);
         });
 
         it('should provide schema validation', async () => {

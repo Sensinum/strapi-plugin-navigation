@@ -5,6 +5,7 @@ import { useIntl } from 'react-intl';
 import { BOX_DEFAULT_PROPS } from '../../common';
 import { getTrad } from '../../../../translations';
 import { PreferCustomContentTypesField } from './PreferCustomContentTypeField';
+import { StrictModeField } from './StrictModeField';
 import { ContentTypesField } from './ContentTypesField';
 import { DefaultContentTypeField } from './DefaultContentTypeField';
 import { ContentTypesSettings } from './ContentTypesSettings';
@@ -25,6 +26,7 @@ export const GeneralSettingsPanel = () => {
               <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
                 <Flex direction="column" alignItems="stretch" gap={4} width="100%">
                   <PreferCustomContentTypesField />
+                  <StrictModeField />
                   <DefaultContentTypeField />
                 </Flex>
               </Grid.Item>
