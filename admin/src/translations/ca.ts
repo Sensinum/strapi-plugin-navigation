@@ -211,6 +211,8 @@ const ca = {
         error: "No s'ha pogut desar la navegació. Comproveu les eines de desenvolupador.",
       },
       reservedPath: 'El camí "null" està reservat. Canvieu-lo a: {titles}.',
+      pathConflicts:
+        'Elements que comparteixen camí: {paths}. Canvieu un element de cada parell abans de desar.',
     },
     error: {
       common: 'Erreur lors du traitement de la demande.',
@@ -279,6 +281,10 @@ const ca = {
         preferCustomContentTypes: {
           label: 'Préférer les types de contenu personnalisés',
           hint: 'Préférer utiliser uniquement les types de contenu préfixés par api:: ou plugin::',
+        },
+        strictMode: {
+          label: 'Mode estricte',
+          hint: 'Rebutja una navegació si dos elements es mostrarien al mateix camí dins de tota la navegació. Els elements que apunten a la mateixa entrada poden compartir camí si són sota pares diferents.',
         },
         contentTypes: {
           label: 'Activer la navigation pour',

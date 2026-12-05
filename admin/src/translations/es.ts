@@ -215,6 +215,8 @@ const en = {
         error: 'No se ha podido guardar la navegación. Revisa las herramientas de desarrollador.',
       },
       reservedPath: 'La ruta "null" está reservada. Cámbiala en: {titles}.',
+      pathConflicts:
+        'Elementos que comparten ruta: {paths}. Cambie un elemento de cada par antes de guardar.',
     },
     error: {
       common: 'Error al procesar la solicitud.',
@@ -283,6 +285,10 @@ const en = {
         preferCustomContentTypes: {
           label: 'Preferir tipos de contenido de API',
           hint: 'Preferir si se desea usar solo tipos de contenido con prefijo api:: o plugin::',
+        },
+        strictMode: {
+          label: 'Modo estricto',
+          hint: 'Rechaza una navegación en la que dos elementos se mostrarían en la misma ruta en toda la navegación. Los elementos que apuntan a la misma entrada pueden compartir ruta si están bajo padres distintos.',
         },
         contentTypes: {
           label: 'Habilitar navegación para',

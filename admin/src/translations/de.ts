@@ -216,6 +216,8 @@ const de = {
         error: 'Navigation konnte nicht gespeichert werden. Prüfen Sie die Entwicklerwerkzeuge.',
       },
       reservedPath: 'Der Pfad "null" ist reserviert. Ändern Sie ihn bei: {titles}.',
+      pathConflicts:
+        'Einträge teilen sich einen Pfad: {paths}. Ändern Sie vor dem Speichern je einen Eintrag pro Paar.',
     },
     error: {
       common: 'Fehler beim Verarbeiten der Anfrage.',
@@ -284,6 +286,10 @@ const de = {
         preferCustomContentTypes: {
           label: 'API-Content-Types bevorzugen',
           hint: 'Nur Content-Types mit api::- oder plugin::-Präfix bevorzugen',
+        },
+        strictMode: {
+          label: 'Strikter Modus',
+          hint: 'Lehnt ein Menü ab, in dem zwei Einträge im gesamten Menü denselben Pfad ergeben. Einträge, die auf denselben Inhalt zeigen, dürfen sich einen Pfad teilen, wenn sie unter verschiedenen übergeordneten Einträgen liegen.',
         },
         contentTypes: {
           label: 'Navigation aktivieren für',

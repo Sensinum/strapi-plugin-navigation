@@ -15,6 +15,7 @@ export default {
     pruneObsoleteI18nNavigations: false,
     cascadeMenuAttached: true,
     preferCustomContentTypes: false,
+    strictMode: false,
     isCacheEnabled: false,
   },
 };

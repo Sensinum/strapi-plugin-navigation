@@ -214,6 +214,7 @@ const en = {
         error: 'Unable to save a navigation. Check developer tools.',
       },
       reservedPath: 'Path "null" is reserved. Change it on: {titles}.',
+      pathConflicts: 'Items share a path: {paths}. Change one item of each pair before saving.',
     },
     error: {
       common: 'Error while processing request.',
@@ -282,6 +283,10 @@ const en = {
         preferCustomContentTypes: {
           label: 'Prefer API Content Types',
           hint: 'Prefer if to use only api:: or plugin:: prefixed content types',
+        },
+        strictMode: {
+          label: 'Strict mode',
+          hint: 'Reject a navigation where two items would render at the same path, across the whole navigation. Items that point to the same entry may share a path under different parents.',
         },
         contentTypes: {
           label: 'Enable navigation for',

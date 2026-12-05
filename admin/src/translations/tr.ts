@@ -214,6 +214,8 @@ const tr = {
         error: 'Navigasyon kaydedilemedi. Geliştirici araçlarını kontrol edin.',
       },
       reservedPath: '"null" yolu ayrılmıştır. Şunlarda değiştirin: {titles}.',
+      pathConflicts:
+        'Öğeler aynı yolu paylaşıyor: {paths}. Kaydetmeden önce her çiftten bir öğeyi değiştirin.',
     },
     error: {
       common: 'İstek işlenirken hata oluştu.',
@@ -282,6 +284,10 @@ const tr = {
         preferCustomContentTypes: {
           label: 'Özel API İçerik Türlerini Tercih Et',
           hint: 'Yalnızca api:: veya plugin:: önekli içerik türlerini kullanmayı tercih edin',
+        },
+        strictMode: {
+          label: 'Katı mod',
+          hint: 'Gezintideki iki öğenin aynı yola çıkacağı durumda gezintiyi reddeder. Aynı kayda işaret eden öğeler, farklı üst öğelerin altındaysa yolu paylaşabilir.',
         },
         contentTypes: {
           label: 'Navigasyonu etkinleştir',

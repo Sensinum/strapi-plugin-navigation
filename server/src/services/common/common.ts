@@ -32,6 +32,7 @@ import { getPluginService } from '../../utils';
 import { navigationItemCountMax, pathReserved } from '../../utils/path';
 import {
   AnalyzeBranchInput,
+  AssertNoPathConflictsInput,
   BuildNestedStructureInput,
   CreateBranchInput,
   EmitEventInput,
@@ -45,8 +46,15 @@ import {
   UpdateBranchInput,
 } from './types';
 import { checkDuplicatePath, DuplicateCheckItem, generateFieldsFromRelated } from './utils';
+import {
+  findNavigationPathConflicts,
+  NavigationItemLimitError,
+  type PathConflict,
+} from '../../../../shared/navigationPathConflicts';
 
 export type CommonService = ReturnType<typeof commonService>;
+
+const pathConflictsShownMax = 5;
 
 const lifecycleHookListeners: Record<ContentType, LifecycleHookRecord> = {
   navigation: {},
@@ -56,6 +64,21 @@ const lifecycleHookListeners: Record<ContentType, LifecycleHookRecord> = {
 const commonService = (context: { strapi: Core.Strapi }) => ({
   async getPluginStore(): Promise<ReturnType<typeof strapi.store>> {
     return await strapi.store({ type: 'plugin', name: 'navigation' });
+  },
+
+  /**
+   * Reads only the strict mode flag, so a save does not pay for the full admin config
+   * (content types, audiences, cache status) to learn one boolean.
+   */
+  async isStrictMode(): Promise<boolean> {
+    const pluginStore = await this.getPluginStore();
+    const config = await pluginStore
+      .get({
+        key: 'config',
+      })
+      .then(DynamicSchemas.configSchema.parse);
+
+    return config.strictMode;
   },
 
   async mapToNavigationItemDTO({
@@ -153,6 +176,7 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
     prevAction = {},
     depth = 0,
     depthMax = navigationItemCountMax,
+    strictMode = false,
   }: AnalyzeBranchInput): Promise<NavigationAction[]> {
     const { toCreate, toRemove, toUpdate } = navigationItems.reduce(
       (acc, navigationItem) => {
@@ -175,41 +199,56 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
       remove: prevAction.remove || toRemove.length > 0,
     };
 
-    const checkData: DuplicateCheckItem[] = [...toCreate, ...toUpdate];
+    // In strict mode the navigation-wide check runs once, before any write, in `assertNoPathConflicts`.
+    if (!strictMode) {
+      const checkData: DuplicateCheckItem[] = [...toCreate, ...toUpdate];
 
-    await checkDuplicatePath({
-      checkData,
+      await checkDuplicatePath({
+        checkData,
+        parentItem,
+      });
+    }
+
+    // One after another, because the whole save runs in one transaction on one connection, so
+    // parallel branches would not run faster. If a branch fails, a parallel sibling would also
+    // keep writing after the rollback, and fail again on the finished transaction.
+    const created = await this.createBranch({
+      action,
+      masterEntity,
+      navigationItems: toCreate,
       parentItem,
+      depth,
+      depthMax,
+    });
+    const removed = await this.removeBranch({
+      navigationItems: toRemove,
+      action,
+      depth,
+      depthMax,
+    });
+    const updated = await this.updateBranch({
+      action,
+      masterEntity,
+      navigationItems: toUpdate,
+      parentItem,
+      depth,
+      depthMax,
+      strictMode,
     });
 
-    return Promise.all([
-      this.createBranch({
-        action,
-        masterEntity,
-        navigationItems: toCreate,
-        parentItem,
-        depth,
-        depthMax,
-      }),
-      this.removeBranch({
-        navigationItems: toRemove,
-        action,
-      }),
-      this.updateBranch({
-        action,
-        masterEntity,
-        navigationItems: toUpdate,
-        parentItem,
-        depth,
-        depthMax,
-      }),
-    ]).then(([a, b, c]) => [...a, ...b, ...c]);
+    return [...created, ...removed, ...updated];
   },
 
   async removeBranch({
     navigationItems = [],
     action = {},
+    depth = 0,
+    depthMax = navigationItemCountMax,
   }: RemoveBranchInput): Promise<NavigationAction[]> {
+    if (depth >= depthMax) {
+      throw new Error(`Navigation item walk exceeded ${depthMax} items`);
+    }
+
     const navigationActions: NavigationAction[] = [];
 
     for (const navigationItem of navigationItems) {
@@ -225,6 +264,8 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
       if (!!navigationItem.items?.length) {
         const innerResult = await this.removeBranch({
           navigationItems: navigationItem.items,
+          depth: depth + 1,
+          depthMax,
         });
 
         innerResult.forEach((_) => {
@@ -327,6 +368,43 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
     return navigationActions;
   },
 
+  /**
+   * In strict mode, rejects the whole submitted tree before any write when two items would
+   * render at one path. Runs on the submitted tree, because the stored tree is not saved yet.
+   */
+  assertNoPathConflicts({ navigationItems, strictMode }: AssertNoPathConflictsInput): void {
+    if (!strictMode) {
+      return;
+    }
+
+    let conflicts: PathConflict[];
+
+    try {
+      conflicts = findNavigationPathConflicts(navigationItems);
+    } catch (error) {
+      // An oversized tree is a bad request, not a server failure.
+      if (error instanceof NavigationItemLimitError) {
+        throw new InvalidParamNavigationError(error.message);
+      }
+
+      throw error;
+    }
+
+    if (conflicts.length === 0) {
+      return;
+    }
+
+    // The message is bounded, so one badly broken tree cannot produce an unbounded error body.
+    const details = conflicts
+      .slice(0, pathConflictsShownMax)
+      .map(({ path, titles }) => `"${path}" for ${titles.join(', ')}`)
+      .join('; ');
+    const hiddenCount = conflicts.length - pathConflictsShownMax;
+    const rest = hiddenCount > 0 ? `; and ${hiddenCount} more` : '';
+
+    throw new InvalidParamNavigationError(`Duplicate paths in navigation: ${details}${rest}`);
+  },
+
   async updateBranch({
     masterEntity,
     navigationItems,
@@ -334,6 +412,7 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
     parentItem,
     depth = 0,
     depthMax = navigationItemCountMax,
+    strictMode = false,
   }: UpdateBranchInput): Promise<NavigationAction[]> {
     if (depth >= depthMax) {
       throw new Error(`Navigation item walk exceeded ${depthMax} items`);
@@ -374,6 +453,7 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
           parentItem: currentItem as NavigationItemDBSchema,
           depth: depth + 1,
           depthMax,
+          strictMode,
         });
 
         innerResult.forEach((_) => {
