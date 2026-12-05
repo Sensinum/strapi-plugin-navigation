@@ -753,7 +753,7 @@ Example:
 ```ts
 const navigationCommonService = strapi.plugin('navigation').service('common');
 
-navigationCommonService.registerLifecycleHook({
+navigationCommonService.registerLifeCycleHook({
   callback: async ({ action, result }) => {
     const saveResult = await logIntoSystem(action, result);
 
@@ -763,7 +763,7 @@ navigationCommonService.registerLifecycleHook({
   hookName: 'afterCreate',
 });
 
-navigationCommonService.registerLifecycleHook({
+navigationCommonService.registerLifeCycleHook({
   callback: async ({ action, result }) => {
     const saveResult = await logIntoSystem(action, result);
 
@@ -771,6 +771,76 @@ navigationCommonService.registerLifecycleHook({
   },
   contentTypeName: 'navigation-item',
   hookName: 'afterCreate',
+});
+```
+
+### Cancelling a save
+
+A listener can cancel a save by throwing. Every write of that save, including the navigation details and all items, is rolled back together, so nothing is left half-saved. This holds for creating, updating and deleting a navigation, and for copying items from another locale.
+
+Throw an error from `@strapi/utils` so the admin panel shows your message:
+
+- `ValidationError` or `ApplicationError` answers 400 with your message.
+- `PolicyError` answers 403 with your message.
+- A plain `ForbiddenError` or `UnauthorizedError` is answered by Strapi itself with a generic 403 or 401, without your message.
+- Any other error answers 500 with a generic message.
+
+Example 1: reject a reserved path in `beforeCreate` and `beforeUpdate`. The editor sees the message and nothing is saved.
+
+```ts
+import { errors } from '@strapi/utils';
+
+const navigationCommonService = strapi.plugin('navigation').service('common');
+
+const rejectReservedPath = async ({ params }) => {
+  const { path } = params.data ?? {};
+
+  if (path && path.startsWith('/admin')) {
+    throw new errors.ValidationError(`Path "${path}" is reserved for the admin panel`);
+  }
+};
+
+['beforeCreate', 'beforeUpdate'].forEach((hookName) =>
+  navigationCommonService.registerLifeCycleHook({
+    callback: rejectReservedPath,
+    contentTypeName: 'navigation-item',
+    hookName,
+  })
+);
+```
+
+Example 2: make navigations read-only while a migration runs. Use `PolicyError` so the editor gets a 403 with the reason.
+
+```ts
+import { errors } from '@strapi/utils';
+
+const navigationCommonService = strapi.plugin('navigation').service('common');
+
+navigationCommonService.registerLifeCycleHook({
+  callback: async () => {
+    if (process.env.NAVIGATION_READ_ONLY === 'true') {
+      throw new errors.PolicyError('Navigation is read-only during the migration');
+    }
+  },
+  contentTypeName: 'navigation',
+  hookName: 'beforeUpdate',
+});
+```
+
+Example 3: keep external calls out of hooks. Hooks run inside the save's transaction and before it commits, so a call to an external service made there can happen even when the save is later rolled back. Record the change in your own table, or in a queue, and send it from a job that runs after the save:
+
+```ts
+const navigationCommonService = strapi.plugin('navigation').service('common');
+
+navigationCommonService.registerLifeCycleHook({
+  callback: async ({ action, result }) => {
+    // Cheap and safe to repeat: a row in your own table, not an HTTP request.
+    await strapi.db.query('api::change-log.change-log').create({
+      data: { action, documentId: result?.documentId },
+    });
+  },
+  contentTypeName: 'navigation',
+  hookName: 'afterUpdate',
 });
 ```
 
