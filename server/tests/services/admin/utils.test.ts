@@ -1,6 +1,6 @@
 import { Core } from '@strapi/strapi';
 
-import { getCacheStatus } from '../../../src/services/admin/utils';
+import { getCacheStatus, logIfFails } from '../../../src/services/admin/utils';
 import { asProxy } from '../../utils';
 
 const buildFullConfig = (overrides: Record<string, unknown> = {}) => ({
@@ -72,5 +72,39 @@ describe('getCacheStatus', () => {
     const result = await getCacheStatus({ strapi });
 
     expect(result).toEqual({ hasCachePlugin: true, enabled: false });
+  });
+});
+
+describe('logIfFails', () => {
+  const buildStrapi = () => {
+    const error = jest.fn();
+
+    return { strapi: asProxy<Core.Strapi>({ log: { error } } as any), error };
+  };
+
+  it('runs the work and logs nothing when it succeeds', async () => {
+    const { strapi, error } = buildStrapi();
+    const run = jest.fn().mockResolvedValue(undefined);
+
+    await logIfFails(strapi, 'it failed', run);
+
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['rejects', () => Promise.reject(new Error('async failure'))],
+    [
+      'throws',
+      () => {
+        throw new Error('sync failure');
+      },
+    ],
+  ])('logs the message with the error, and resolves, when the work %s', async (_how, run) => {
+    const { strapi, error } = buildStrapi();
+
+    await expect(logIfFails(strapi, 'it failed', run)).resolves.toBeUndefined();
+
+    expect(error).toHaveBeenCalledWith('it failed', expect.any(Error));
   });
 });

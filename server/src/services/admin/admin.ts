@@ -53,7 +53,14 @@ import {
   ReadNavigationItemFromLocaleInput,
   UpdateConfigInput,
 } from './types';
-import { getCacheStatus, intercalate, prepareAuditLog, processItems, sendAuditLog } from './utils';
+import {
+  getCacheStatus,
+  intercalate,
+  logIfFails,
+  prepareAuditLog,
+  processItems,
+  sendAuditLog,
+} from './utils';
 
 export type AdminService = ReturnType<typeof adminService>;
 
@@ -352,45 +359,58 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
 
     const repository = getNavigationRepository(context);
 
-    const navigationSummary: NavigationDBSchema[] = [];
-
     const { name, visible } = payload;
     const slug = await commonService.getSlug({ query: name });
 
-    const mainNavigation = await repository.save({
-      name,
-      visible,
-      locale: defaultLocale,
-      slug,
-    });
-
-    navigationSummary.push(await this.getById({ documentId: mainNavigation.documentId }));
-
-    for (const localeCode of restLocale) {
-      const newLocaleNavigation = await repository.save({
+    // Every locale is created in one transaction, so a failing locale does not leave a navigation
+    // that exists in only some of them.
+    const { mainNavigation, localeNavigations } = await context.strapi.db.transaction(async () => {
+      const mainNavigation = await repository.save({
         name,
         visible,
-        locale: localeCode,
+        locale: defaultLocale,
         slug,
-        documentId: mainNavigation.documentId,
       });
+      const localeNavigations = [mainNavigation];
 
-      navigationSummary.push(await this.getById({ documentId: newLocaleNavigation.documentId }));
-    }
+      for (const localeCode of restLocale) {
+        localeNavigations.push(
+          await repository.save({
+            name,
+            visible,
+            locale: localeCode,
+            slug,
+            documentId: mainNavigation.documentId,
+          })
+        );
+      }
 
-    navigationSummary.map((navigation) => {
-      sendAuditLog(auditLog, 'onChangeNavigation', {
-        actionType: 'CREATE',
-        oldEntity: navigation,
-        newEntity: navigation,
-      });
+      return { mainNavigation, localeNavigations };
     });
 
-    await commonService.emitEvent({
-      entity: mainNavigation,
-      event: 'entry.create',
-      uid: masterModel.uid,
+    // Committed from here on. Each listener is logged on its own, so one failing does not skip the other.
+    const failedMessage = (listener: string) =>
+      `Navigation "${mainNavigation.documentId}" was created, but ${listener} failed`;
+
+    await logIfFails(context.strapi, failedMessage('the audit log'), async () => {
+      for (const { documentId } of localeNavigations) {
+        const navigation = await this.getById({ documentId });
+
+        sendAuditLog(auditLog, 'onChangeNavigation', {
+          actionType: 'CREATE',
+          oldEntity: navigation,
+          newEntity: navigation,
+        });
+      }
     });
+
+    await logIfFails(context.strapi, failedMessage('the entry.create event'), () =>
+      commonService.emitEvent({
+        entity: mainNavigation,
+        event: 'entry.create',
+        uid: masterModel.uid,
+      })
+    );
 
     return {
       ...mainNavigation,
@@ -425,60 +445,73 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
     const detailsHaveChanged =
       currentNavigation.name !== name || currentNavigation.visible !== visible;
 
-    if (detailsHaveChanged) {
-      const newSlug = name
+    // The details are read before the transaction opens. `analyzeBranch` still reads inside it (plugin
+    // config, related entries), because those reads belong to the item writes they feed.
+    const slug =
+      detailsHaveChanged && name
         ? await commonService.getSlug({
             query: name,
           })
         : currentNavigation.slug;
-
-      const allNavigations = await Promise.all(
-        [defaultLocale, ...restLocale].map((locale) =>
-          repository.findOne({
-            filters: { documentId: currentNavigation.documentId },
-            locale,
-          })
+    const navigationsToRename = detailsHaveChanged
+      ? await Promise.all(
+          [defaultLocale, ...restLocale].map((locale) =>
+            repository.findOne({
+              filters: { documentId: currentNavigation.documentId },
+              locale,
+            })
+          )
         )
-      );
+      : [];
 
-      for (const navigation of allNavigations) {
+    // The details and every item are written in one transaction, so a failure anywhere (a database
+    // error, or a lifecycle hook that throws) rolls the whole save back instead of leaving half of it.
+    const actionType = await context.strapi.db.transaction(async () => {
+      for (const navigation of navigationsToRename) {
         await repository.save({
           documentId: navigation.documentId,
           id: navigation.id,
-          slug: newSlug,
+          slug,
           locale: navigation.locale,
           name,
           visible,
         });
       }
-    }
 
-    await commonService
-      .analyzeBranch({
-        navigationItems: items ?? [],
-        masterEntity: currentNavigation,
-        prevAction: {},
-        strictMode,
-      })
-      .then(prepareAuditLog)
-      .then(async (actionType) => {
-        const newEntity = await this.getById({ documentId: currentNavigation.documentId });
-
-        sendAuditLog(auditLog, 'onChangeNavigation', {
-          actionType,
-          oldEntity: currentNavigationAsDTO,
-          newEntity,
-        });
-      });
-
-    await commonService.emitEvent({
-      entity: await repository.findOne({
-        filters: { documentId: payload.documentId },
-        populate: '*',
-      }),
-      event: 'entry.update',
-      uid: masterModel.uid,
+      return prepareAuditLog(
+        await commonService.analyzeBranch({
+          navigationItems: items ?? [],
+          masterEntity: currentNavigation,
+          prevAction: {},
+          strictMode,
+        })
+      );
     });
+
+    // Committed from here on. Each listener is logged on its own, so one failing does not skip the other.
+    const failedMessage = (listener: string) =>
+      `Navigation "${payload.documentId}" was saved, but ${listener} failed`;
+
+    await logIfFails(context.strapi, failedMessage('the audit log'), async () => {
+      const newEntity = await this.getById({ documentId: currentNavigation.documentId });
+
+      sendAuditLog(auditLog, 'onChangeNavigation', {
+        actionType,
+        oldEntity: currentNavigationAsDTO,
+        newEntity,
+      });
+    });
+
+    await logIfFails(context.strapi, failedMessage('the entry.update event'), async () =>
+      commonService.emitEvent({
+        entity: await repository.findOne({
+          filters: { documentId: payload.documentId },
+          populate: '*',
+        }),
+        event: 'entry.update',
+        uid: masterModel.uid,
+      })
+    );
 
     return await this.getById({
       documentId: payload.documentId,
@@ -493,28 +526,6 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
 
     const navigationAsDTO = await this.getById({ documentId });
 
-    // TODO: remove when cascade deletion is present
-    // NOTE: Delete many with relation `where` crashes ORM
-    const cleanNavigationItems = async (masterIds: Array<number>) => {
-      if (masterIds.length < 1) {
-        return;
-      }
-
-      await navigationItemRepository.removeForIds(
-        await navigationItemRepository
-          .findForMasterIds(masterIds)
-          .then((_: Array<NavigationItemDBSchema>) =>
-            _.reduce<Array<string>>((acc, { documentId }) => {
-              if (documentId) {
-                acc.push(documentId);
-              }
-
-              return acc;
-            }, [])
-          )
-      );
-    };
-
     const navigation = await navigationRepository.findOne({
       filters: { documentId },
       populate: '*',
@@ -524,14 +535,41 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       locale: '*',
       populate: '*',
     });
+    const masterIds = allNavigations.map(({ id }: NavigationDBSchema) => id);
 
-    await cleanNavigationItems(allNavigations.map(({ id }: NavigationDBSchema) => id));
-    await navigationRepository.remove({ documentId: navigation.documentId, locale: '*' });
+    // TODO: remove when cascade deletion is present
+    // NOTE: Delete many with relation `where` crashes ORM
+    const itemDocumentIds =
+      masterIds.length < 1
+        ? []
+        : await navigationItemRepository
+            .findForMasterIds(masterIds)
+            .then((_: Array<NavigationItemDBSchema>) =>
+              _.reduce<Array<string>>((acc, { documentId }) => {
+                if (documentId) {
+                  acc.push(documentId);
+                }
 
-    sendAuditLog(auditLog, 'onNavigationDeletion', {
-      entity: navigationAsDTO,
-      actionType: 'DELETE',
+                return acc;
+              }, [])
+            );
+
+    // The items and the navigation go in one transaction, so a failed delete does not leave a
+    // navigation that lost only some of its items.
+    await context.strapi.db.transaction(async () => {
+      await navigationItemRepository.removeForIds(itemDocumentIds);
+      await navigationRepository.remove({ documentId: navigation.documentId, locale: '*' });
     });
+
+    await logIfFails(
+      context.strapi,
+      `Navigation "${documentId}" was deleted, but the audit log failed`,
+      () =>
+        sendAuditLog(auditLog, 'onNavigationDeletion', {
+          entity: navigationAsDTO,
+          actionType: 'DELETE',
+        })
+    );
   },
 
   async restart(): Promise<void> {
@@ -565,17 +603,19 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       locale: defaultLocale,
     });
 
-    await Promise.all(
-      navigations.map(({ name, visible, slug, documentId }) =>
-        repository.save({
+    // One transaction, one save after another: the new locale is added to every navigation or to
+    // none, and a failed save stops the rest instead of racing them on a finished transaction.
+    await context.strapi.db.transaction(async () => {
+      for (const { name, visible, slug, documentId } of navigations) {
+        await repository.save({
           name,
           visible,
           locale: newLocale,
           slug,
           documentId,
-        })
-      )
-    );
+        });
+      }
+    });
   },
 
   async updateConfig({ config: newConfig }: UpdateConfigInput): Promise<void> {
@@ -620,20 +660,25 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
   }: FillFromOtherLocaleInput): Promise<NavigationDBSchema> {
     const targetEntity = await this.getById({ documentId, locale: target });
 
-    return await this.i18nNavigationContentsCopy({
+    await this.i18nNavigationContentsCopy({
       source: await this.getById({ documentId, locale: source, populate: ['related'] }),
       target: targetEntity,
-    })
-      .then(() => this.getById({ documentId, locale: target, populate: ['related'] }))
-      .then((newEntity) => {
+    });
+
+    const newEntity = await this.getById({ documentId, locale: target, populate: ['related'] });
+
+    await logIfFails(
+      context.strapi,
+      `Navigation "${documentId}" was copied to "${target}", but the audit log failed`,
+      () =>
         sendAuditLog(auditLog, 'onChangeNavigation', {
           actionType: 'UPDATE',
           oldEntity: targetEntity,
           newEntity,
-        });
+        })
+    );
 
-        return newEntity;
-      });
+    return newEntity;
   },
 
   async i18nNavigationContentsCopy({
@@ -665,16 +710,23 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       entities,
     });
 
-    await commonService.createBranch({
-      action: { create: true },
-      masterEntity: await navigationRepository.findOne({
-        filters: { documentId: target.documentId },
-        locale: target.locale,
-        populate: '*',
-      }),
-      navigationItems: await Promise.all(sourceItems.map(itemProcessor)),
-      parentItem: undefined,
+    const masterEntity = await navigationRepository.findOne({
+      filters: { documentId: target.documentId },
+      locale: target.locale,
+      populate: '*',
     });
+    const navigationItems = await Promise.all(sourceItems.map(itemProcessor));
+
+    // A copy that fails halfway would leave the target non-empty, and the check above would then
+    // reject every retry. One transaction keeps the target empty unless the whole copy succeeds.
+    await context.strapi.db.transaction(() =>
+      commonService.createBranch({
+        action: { create: true },
+        masterEntity,
+        navigationItems,
+        parentItem: undefined,
+      })
+    );
   },
 
   async readNavigationItemFromLocale({

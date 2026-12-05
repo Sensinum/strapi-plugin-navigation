@@ -45,6 +45,8 @@ export interface CreateBranchInput {
 export interface RemoveBranchInput {
   navigationItems?: NavigationItemsDBSchema;
   action?: NavigationAction;
+  depth?: number;
+  depthMax?: number;
 }
 
 export interface UpdateBranchInput {

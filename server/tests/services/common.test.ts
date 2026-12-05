@@ -468,6 +468,18 @@ describe('CommonService', () => {
       expect(mockRemove).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(2);
     });
+
+    it('should stop walking a removed subtree deeper than the walk limit', async () => {
+      const service = commonService({ strapi });
+      const grandchild = makeItem();
+      const parent = makeItem({ items: [makeItem({ items: [grandchild] })] });
+
+      await expect(
+        service.removeBranch({ navigationItems: [parent], depthMax: 2 })
+      ).rejects.toThrow('Navigation item walk exceeded 2 items');
+
+      expect(mockRemove).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('updateBranch()', () => {
@@ -669,6 +681,64 @@ describe('CommonService', () => {
       expect(mockRemove).toHaveBeenCalledWith(toRemove);
     });
 
+    it('should run the create, remove and update branches one after another', async () => {
+      const service = commonService({ strapi });
+      const log: string[] = [];
+      // A branch yields before it ends, so a branch started in parallel would show up in between.
+      const branch = (name: string) => async () => {
+        log.push(`${name} start`);
+        await Promise.resolve();
+        log.push(`${name} end`);
+
+        return [];
+      };
+
+      jest.spyOn(service, 'createBranch').mockImplementation(branch('create'));
+      jest.spyOn(service, 'removeBranch').mockImplementation(branch('remove'));
+      jest.spyOn(service, 'updateBranch').mockImplementation(branch('update'));
+
+      await service.analyzeBranch({
+        navigationItems: [],
+        masterEntity: getMasterEntity(),
+        prevAction: {},
+      });
+
+      expect(log).toEqual([
+        'create start',
+        'create end',
+        'remove start',
+        'remove end',
+        'update start',
+        'update end',
+      ]);
+    });
+
+    it.each([
+      ['create', ['removeBranch', 'updateBranch']],
+      ['remove', ['updateBranch']],
+    ] as const)(
+      'should not start a later branch once the %s branch has failed',
+      async (failing, later) => {
+        const service = commonService({ strapi });
+        const failure = new Error(`hook rejected the ${failing}`);
+
+        jest.spyOn(service, 'createBranch').mockResolvedValue([]);
+        jest.spyOn(service, 'removeBranch').mockResolvedValue([]);
+        jest.spyOn(service, 'updateBranch').mockResolvedValue([]);
+        jest.spyOn(service, `${failing}Branch`).mockRejectedValue(failure);
+
+        await expect(
+          service.analyzeBranch({
+            navigationItems: [],
+            masterEntity: getMasterEntity(),
+            prevAction: {},
+          })
+        ).rejects.toBe(failure);
+
+        later.forEach((name) => expect(service[name]).not.toHaveBeenCalled());
+      }
+    );
+
     it('should propagate prevAction flags', async () => {
       const service = commonService({ strapi });
       const masterEntity = getMasterEntity();
@@ -704,7 +774,7 @@ describe('CommonService', () => {
           parentItem: parentItem as any,
           prevAction: {},
         })
-      ).rejects.toMatchObject({ type: 'NavigationError' });
+      ).rejects.toMatchObject({ type: 'InvalidParamNavigationError' });
     });
 
     it('should skip the sibling check when strict mode is on', async () => {
@@ -947,7 +1017,7 @@ describe('CommonService', () => {
               items: [{ title: 'Existing Item', path: '/dup', type: 'INTERNAL', id: 5 }],
             },
           })
-        ).rejects.toMatchObject({ type: 'NavigationError' });
+        ).rejects.toMatchObject({ type: 'InvalidParamNavigationError' });
       });
 
       it('should resolve when duplicate paths exist but items share the same id (editing same item)', async () => {

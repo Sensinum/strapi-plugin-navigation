@@ -24,13 +24,17 @@ export const configSetup = async ({
     type: 'plugin',
     name: 'navigation',
   });
-  const getFromPluginDefaults: PluginDefaultConfigGetter = await strapi.plugin('navigation').config;
+  const getFromPluginDefaults: PluginDefaultConfigGetter = strapi.plugin('navigation').config;
 
   const partialConfigSchema = DynamicSchemas.configSchema.partial();
   const hardcodedDefaults = partialConfigSchema.parse(configBase.default);
-  const dbConfig = partialConfigSchema.parse(
+  const rawDbConfig = (
     forceDefault ? {} : ((await pluginStore.get({ key: 'config' })) ?? {})
-  );
+  ) as Record<string, unknown>;
+  const parsedDbConfig = partialConfigSchema.parse(rawDbConfig);
+  const dbConfig = Object.fromEntries(
+    Object.entries(parsedDbConfig).filter(([key]) => rawDbConfig[key] !== undefined)
+  ) as Partial<NavigationPluginConfigDBSchema>;
 
   const getWithFallback = getWithFallbackFactory(
     dbConfig,

@@ -209,35 +209,46 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
       });
     }
 
-    return Promise.all([
-      this.createBranch({
-        action,
-        masterEntity,
-        navigationItems: toCreate,
-        parentItem,
-        depth,
-        depthMax,
-      }),
-      this.removeBranch({
-        navigationItems: toRemove,
-        action,
-      }),
-      this.updateBranch({
-        action,
-        masterEntity,
-        navigationItems: toUpdate,
-        parentItem,
-        depth,
-        depthMax,
-        strictMode,
-      }),
-    ]).then(([a, b, c]) => [...a, ...b, ...c]);
+    // One after another, because the whole save runs in one transaction on one connection, so
+    // parallel branches would not run faster. If a branch fails, a parallel sibling would also
+    // keep writing after the rollback, and fail again on the finished transaction.
+    const created = await this.createBranch({
+      action,
+      masterEntity,
+      navigationItems: toCreate,
+      parentItem,
+      depth,
+      depthMax,
+    });
+    const removed = await this.removeBranch({
+      navigationItems: toRemove,
+      action,
+      depth,
+      depthMax,
+    });
+    const updated = await this.updateBranch({
+      action,
+      masterEntity,
+      navigationItems: toUpdate,
+      parentItem,
+      depth,
+      depthMax,
+      strictMode,
+    });
+
+    return [...created, ...removed, ...updated];
   },
 
   async removeBranch({
     navigationItems = [],
     action = {},
+    depth = 0,
+    depthMax = navigationItemCountMax,
   }: RemoveBranchInput): Promise<NavigationAction[]> {
+    if (depth >= depthMax) {
+      throw new Error(`Navigation item walk exceeded ${depthMax} items`);
+    }
+
     const navigationActions: NavigationAction[] = [];
 
     for (const navigationItem of navigationItems) {
@@ -253,6 +264,8 @@ const commonService = (context: { strapi: Core.Strapi }) => ({
       if (!!navigationItem.items?.length) {
         const innerResult = await this.removeBranch({
           navigationItems: navigationItem.items,
+          depth: depth + 1,
+          depthMax,
         });
 
         innerResult.forEach((_) => {

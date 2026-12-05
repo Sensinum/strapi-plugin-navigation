@@ -5911,6 +5911,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@strapi/utils@npm:^5.0.0":
+  version: 5.66.0
+  resolution: "@strapi/utils@npm:5.66.0"
+  dependencies:
+    "@sindresorhus/slugify": "npm:1.1.0"
+    date-fns: "npm:2.30.0"
+    execa: "npm:5.1.1"
+    http-errors: "npm:2.0.0"
+    lodash: "npm:4.18.1"
+    node-machine-id: "npm:1.1.12"
+    p-map: "npm:4.0.0"
+    preferred-pm: "npm:5.0.0"
+    yup: "npm:0.32.9"
+    zod: "npm:4.6.7"
+  checksum: 10c0/8265a38c9ff40e1fb50227bde52028c7283f31ea58cc127b615cc153d39748fbd8439accb57ce108a8eb2daa4c24624336fca8f701bf12a1cd6f2432541a7e1d
+  languageName: node
+  linkType: hard
+
 "@swc/core-darwin-arm64@npm:1.15.11":
   version: 1.15.11
   resolution: "@swc/core-darwin-arm64@npm:1.15.11"
@@ -17054,6 +17072,7 @@ __metadata:
     "@strapi/strapi": "npm:^5.60.0"
     "@strapi/types": "npm:^5.60.0"
     "@strapi/typescript-utils": "npm:^5.60.0"
+    "@strapi/utils": "npm:^5.0.0"
     "@tanstack/react-query": "npm:^5.40.0"
     "@types/jest": "npm:^29.5.12"
     "@types/koa": "npm:^2.15.0"
@@ -17092,6 +17111,7 @@ __metadata:
     "@strapi/icons": ^2.0.0
     "@strapi/sdk-plugin": ^5.0.0
     "@strapi/strapi": ^5.0.0
+    "@strapi/utils": ^5.0.0
     lodash: ^4.17.21
     react: ^17.0.0 || ^18.0.0
     react-dom: ^17.0.0 || ^18.0.0
