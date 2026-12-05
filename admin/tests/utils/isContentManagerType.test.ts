@@ -11,6 +11,9 @@ describe('isContentManagerType', () => {
 
   it('rejects other or missing uids', () => {
     expect(isContentManagerType('admin::user')).toBe(false);
+    expect(isContentManagerType('custom.api::page.page')).toBe(false);
+    expect(isContentManagerType('foo-plugin::events.event')).toBe(false);
+    expect(isContentManagerType('')).toBe(false);
     expect(isContentManagerType(undefined)).toBe(false);
   });
 });

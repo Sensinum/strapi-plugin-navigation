@@ -1,2 +1,2 @@
 export const isContentManagerType = (uid?: string) =>
-  Boolean(uid?.includes('api::') || uid?.includes('plugin::'));
+  Boolean(uid?.startsWith('api::') || uid?.startsWith('plugin::'));
