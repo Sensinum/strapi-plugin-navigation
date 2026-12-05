@@ -31,3 +31,16 @@ The file rewrites rows whose `path` is the exact string `null` to SQL `NULL`. `"
 - `GET /api/navigation/render/<id>?path=...` matches an item by its full path, so `/null/test` no longer matches an item under a parent without a path. Previously it could match by substring, which also returned siblings such as `/testing` for `/test`. Now the matched item and its children are returned. An item without a path of its own is not matched by its parent's path, but its children are still reachable.
 - FLAT responses include a new `absolutePath` field (also in GraphQL) with the item's full path, or `null` if the item has no path of its own. `path` keeps the item's own segment; a blank `path` is now returned as `null`.
 - TREE and RFR responses are unchanged, apart from the matching rules above.
+
+## GraphQL permissions now enforced
+
+GraphQL `renderNavigation` and `renderNavigationChild` previously skipped authorization, so any request succeeded regardless of the token or role. They now use the same permissions as the REST `render` and `renderChild` endpoints:
+
+- `plugin::navigation.client.render` for `renderNavigation`
+- `plugin::navigation.client.renderChild` for `renderNavigationChild`
+
+Requests without these permissions now return `Forbidden access`. To keep GraphQL working, grant the permissions to the **Public** or **Authenticated** role under _Users & Permissions_ -> _Roles_, or to the API token under _Settings_ -> _API Tokens_. Read-only API tokens do not include these permissions, so GraphQL requests made with them will fail until the permissions are added.
+
+There is no opt-out. The fields of content types listed in `gql.navigationItemRelated` are returned to anyone with the render permission, as they are on REST.
+
+Also fixed: the `renderNavigationChild` resolver now passes the `childUiKey` argument to the child lookup. Previously the value was dropped, so child queries returned the wrong data.

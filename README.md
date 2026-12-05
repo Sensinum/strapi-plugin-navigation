@@ -256,6 +256,8 @@ For any role different than **Super Admin**, to access the **Navigation panel** 
 
 Is applied for **Public API** both for REST and GraphQL. You can manage is by two different ways. Those settings are editable via the _Setings_ -> _Users &amp; Permissions Plugin_ -> _Roles_.
 
+> _Note: GraphQL `renderNavigation` and `renderNavigationChild` require the same permissions as the REST `render` and `renderChild` endpoints (`plugin::navigation.client.render` and `plugin::navigation.client.renderChild`). Requests without them return `Forbidden access`. Fields of related content types are returned to any caller with the render permission._
+
 ## User based
 
 - _Public_ - as per description it's default role for any not authenticated user. By enabling **Public API** of the plugin here you're making it **fully public**, without **any permissions check**.

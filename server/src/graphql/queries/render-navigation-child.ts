@@ -15,12 +15,12 @@ export const renderNavigationChild = ({ strapi, nexus }: any) => {
     },
 
     resolve(_: any, args: any) {
-      const { documentId, childUIKey, type, menuOnly } = args;
+      const { documentId, childUiKey, type, menuOnly } = args;
       const idOrSlug = z.string().parse(documentId);
 
       return getPluginService({ strapi }, 'client').renderChildren({
         idOrSlug,
-        childUIKey,
+        childUIKey: childUiKey,
         type,
         menuOnly,
         wrapRelated: true,
