@@ -13,6 +13,7 @@ const buildFullConfig = (overrides: Record<string, unknown> = {}) => ({
   pathDefaultFields: {},
   cascadeMenuAttached: true,
   preferCustomContentTypes: false,
+  strictMode: false,
   ...overrides,
 });
 

@@ -163,6 +163,7 @@ describe('Navigation', () => {
               },
               pathDefaultFields: {},
               preferCustomContentTypes: faker.datatype.boolean(),
+              strictMode: false,
               isCacheEnabled: faker.datatype.boolean(),
             };
 

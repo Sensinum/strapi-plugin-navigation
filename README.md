@@ -171,6 +171,7 @@ Config for this plugin is stored as a part of the `config/plugins.{js|ts}` or `c
 - `pathDefaultFields` - The attribute to copy the default path from per content type. Syntax: `'api::<collection name>.<content type name>': ['url_slug', 'path']`. If you leave it empty, the default path is generated based on the ID.
 - `gql` - If you're using GraphQL that's the right place to put all necessary settings. More **[ here ](#gql-configuration)**
 - `cascadeMenuAttached` - If you don't want "Menu attached" to cascade on child items set this value `Disabled`.
+- `strictMode` - Default `false`. When enabled, a navigation is rejected if two items would render at the same path. The check covers the whole navigation, at any depth, and compares rendered paths, so a manual path collides with a nested segment that renders to the same URL. Items that point to the same entry may share a path only under different parents; siblings never share one. Items in other navigations and other locales are not compared. Rendering is unchanged, so a navigation that already has conflicts still renders until it is saved again. The flag is off by default because it is a behaviour change: it also rejects conflicts the old rule allows, such as the same path under different parents, and a navigation that already has them cannot be saved until they are fixed.
 
 ### Properties
 

@@ -9,6 +9,7 @@ import {
   useCreateNavigation,
   useDeleteNavigations,
   useHardReset,
+  usePathConflictGuard,
   useLocale,
   useNavigations,
   usePurgeNavigation,
@@ -25,6 +26,7 @@ import { PurgeCacheConfirm, PurgeCacheConfirmFooter } from './PurgeCacheConfirm'
 import { SetState, State } from './types';
 import { Typography } from '@strapi/design-system';
 import { reservedPathTitles } from '../../utils/path';
+import { serverErrorMessage } from '../../utils/serverError';
 
 interface Props {
   initialState: State;
@@ -68,6 +70,8 @@ export const NavigationManager = ({ initialState, isOpened, onClose }: Props) =>
 
   const onReset = useCallback(() => setState({ view: 'INITIAL' }), [setState]);
 
+  const { blocksSave } = usePathConflictGuard();
+
   const onSubmit = useCallback(async () => {
     if ((state.view === 'EDIT' || state.view === 'CREATE') && state.current) {
       const reservedTitles = reservedPathTitles(state.current.items ?? []);
@@ -79,6 +83,10 @@ export const NavigationManager = ({ initialState, isOpened, onClose }: Props) =>
             titles: reservedTitles.join(', '),
           }),
         });
+        return;
+      }
+
+      if (blocksSave(state.current.items ?? [])) {
         return;
       }
     }
@@ -110,14 +118,15 @@ export const NavigationManager = ({ initialState, isOpened, onClose }: Props) =>
                   });
                 },
                 onError(error) {
-                  // TODO: handle errors
                   console.warn(error);
 
                   toggleNotification({
                     type: 'warning',
-                    message: formatMessage(getTrad('notification.navigation.error'), {
-                      errorTitles: '',
-                    }),
+                    message:
+                      serverErrorMessage(error) ??
+                      formatMessage(getTrad('notification.navigation.error'), {
+                        errorTitles: '',
+                      }),
                   });
                 },
               });
@@ -180,6 +189,7 @@ export const NavigationManager = ({ initialState, isOpened, onClose }: Props) =>
     updateNavigationMutation,
     deleteNavigationsMutation,
     toggleNotification,
+    blocksSave,
     formatMessage,
     getTrad,
   ]);

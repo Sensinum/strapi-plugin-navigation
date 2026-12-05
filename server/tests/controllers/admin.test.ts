@@ -215,6 +215,37 @@ describe('Navigation', () => {
       });
 
       describe('put()', () => {
+        it('should answer 400 with the message when the navigation has path conflicts', async () => {
+          // Given
+          const message = 'Duplicate paths in navigation: "/test" for First, Second';
+          const mockAdminService = asProxy<AdminService>({
+            put: jest.fn().mockRejectedValue(new InvalidParamNavigationError(message)),
+          });
+          const internalServerErrorMock = jest.fn();
+          const badRequestMock = jest.fn();
+
+          (getPluginService as jest.Mock).mockReturnValue(mockAdminService);
+
+          const adminController = buildAdminController({ strapi });
+
+          // When
+          await adminController.put(
+            asProxy<KoaContext & KoaContextExtension>({
+              auditLog: jest.fn(),
+              params: { documentId: faker.string.uuid() },
+              request: asProxy<KoaContextExtension['request']>({
+                body: getMockNavigation(),
+              }),
+              internalServerError: internalServerErrorMock,
+              badRequest: badRequestMock,
+            })
+          );
+
+          // Then
+          expect(badRequestMock).toHaveBeenCalledWith(message);
+          expect(internalServerErrorMock).not.toHaveBeenCalled();
+        });
+
         it('should update navigation', () => {
           // Given
           const auditLogMock = jest.fn();
@@ -439,6 +470,7 @@ describe('Navigation', () => {
           const mockConfig = asProxy<NavigationPluginConfigDTO>({
             allowedLevels: faker.number.int(),
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           });
 
           const mockAdminService = asProxy<AdminService>({
@@ -465,6 +497,7 @@ describe('Navigation', () => {
           const mockConfig = asProxy<NavigationPluginConfigDTO>({
             allowedLevels: faker.number.int(),
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           });
 
           const mockAdminService = asProxy<AdminService>({
@@ -501,6 +534,7 @@ describe('Navigation', () => {
             isCacheEnabled: faker.datatype.boolean(),
             pathDefaultFields: {},
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           };
           const mockAdminService = asProxy<AdminService>({
             updateConfig: jest.fn(),
@@ -537,6 +571,7 @@ describe('Navigation', () => {
             isCacheEnabled: faker.datatype.boolean(),
             pathDefaultFields: {},
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           });
           const mockAdminService = asProxy<AdminService>({
             updateConfig: jest.fn(),

@@ -49,6 +49,7 @@ export const configSetup = async ({
     pathDefaultFields: getWithFallback('pathDefaultFields'),
     cascadeMenuAttached: getWithFallback('cascadeMenuAttached'),
     preferCustomContentTypes: getWithFallback('preferCustomContentTypes'),
+    strictMode: getWithFallback('strictMode'),
     isCacheEnabled: getWithFallback('isCacheEnabled'),
   });
 

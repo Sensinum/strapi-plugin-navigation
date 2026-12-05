@@ -64,7 +64,7 @@ export default function adminController(context: { strapi: Core.Strapi }) {
           }),
         });
       } catch (error) {
-        if (error instanceof z.ZodError) {
+        if (error instanceof z.ZodError || error instanceof InvalidParamNavigationError) {
           return ctx.badRequest(error.message);
         }
 
