@@ -44,7 +44,7 @@ export const ControllableCombobox: React.FC<ControllableComboboxProps> = ({
   return (
     <Combobox
       name={name}
-      autocomplete="list"
+      autocomplete={{ type: 'list', filter: 'contains' }}
       onClear={onClear}
       onChange={onChange}
       onTextValueChange={setTextValue}
