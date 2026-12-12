@@ -1,5 +1,6 @@
 import { faker } from '@faker-js/faker';
 import { Core } from '@strapi/strapi';
+import { errors } from '@strapi/utils';
 import { Context as KoaContext } from 'koa';
 import { omit } from 'lodash';
 
@@ -191,6 +192,7 @@ describe('Navigation', () => {
             faker.helpers.arrayElements(['name', 'visible'], { min: 1, max: 2 })
           );
           const internalServerErrorMock = jest.fn();
+          const badRequestMock = jest.fn();
 
           (getPluginService as jest.Mock).mockReturnValue(mockAdminService);
 
@@ -203,18 +205,109 @@ describe('Navigation', () => {
               request: asProxy<KoaContextExtension['request']>({
                 body,
               }),
-              // TODO: error handling; fix this test case
               internalServerError: internalServerErrorMock,
+              badRequest: badRequestMock,
             })
           );
 
           // Then
-          expect(internalServerErrorMock).toHaveBeenCalled();
+          expect(badRequestMock).toHaveBeenCalled();
+          expect(internalServerErrorMock).not.toHaveBeenCalled();
           expect(mockAdminService.post).not.toHaveBeenCalled();
+        });
+
+        it('should answer 400 with the message for an invalid parameter', async () => {
+          // Given
+          const message = 'Path "null" is reserved for Home';
+          const badRequestMock = jest.fn();
+          const internalServerErrorMock = jest.fn();
+
+          (getPluginService as jest.Mock).mockReturnValue(
+            asProxy<AdminService>({
+              post: jest.fn().mockRejectedValue(new InvalidParamNavigationError(message)),
+            })
+          );
+
+          const adminController = buildAdminController({ strapi });
+
+          // When
+          await adminController.post(
+            asProxy<KoaContext & KoaContextExtension>({
+              auditLog: jest.fn(),
+              request: asProxy<KoaContextExtension['request']>({
+                body: { name: 'Main', visible: true },
+              }),
+              internalServerError: internalServerErrorMock,
+              badRequest: badRequestMock,
+            })
+          );
+
+          // Then
+          expect(badRequestMock).toHaveBeenCalledWith(message);
+          expect(internalServerErrorMock).not.toHaveBeenCalled();
+        });
+
+        it('should rethrow a Strapi error thrown by a lifecycle hook, so Strapi formats it', async () => {
+          // Given
+          const error = new errors.ForbiddenError('Forbidden by a hook');
+          const internalServerErrorMock = jest.fn();
+
+          (getPluginService as jest.Mock).mockReturnValue(
+            asProxy<AdminService>({ post: jest.fn().mockRejectedValue(error) })
+          );
+
+          const adminController = buildAdminController({ strapi });
+
+          // When
+          const result = adminController.post(
+            asProxy<KoaContext & KoaContextExtension>({
+              auditLog: jest.fn(),
+              request: asProxy<KoaContextExtension['request']>({
+                body: { name: 'Main', visible: true },
+              }),
+              internalServerError: internalServerErrorMock,
+              badRequest: jest.fn(),
+            })
+          );
+
+          // Then
+          await expect(result).rejects.toBe(error);
+          expect(internalServerErrorMock).not.toHaveBeenCalled();
         });
       });
 
       describe('put()', () => {
+        it('should answer 400 with the message when the navigation has path conflicts', async () => {
+          // Given
+          const message = 'Duplicate paths in navigation: "/test" for First, Second';
+          const mockAdminService = asProxy<AdminService>({
+            put: jest.fn().mockRejectedValue(new InvalidParamNavigationError(message)),
+          });
+          const internalServerErrorMock = jest.fn();
+          const badRequestMock = jest.fn();
+
+          (getPluginService as jest.Mock).mockReturnValue(mockAdminService);
+
+          const adminController = buildAdminController({ strapi });
+
+          // When
+          await adminController.put(
+            asProxy<KoaContext & KoaContextExtension>({
+              auditLog: jest.fn(),
+              params: { documentId: faker.string.uuid() },
+              request: asProxy<KoaContextExtension['request']>({
+                body: getMockNavigation(),
+              }),
+              internalServerError: internalServerErrorMock,
+              badRequest: badRequestMock,
+            })
+          );
+
+          // Then
+          expect(badRequestMock).toHaveBeenCalledWith(message);
+          expect(internalServerErrorMock).not.toHaveBeenCalled();
+        });
+
         it('should update navigation', () => {
           // Given
           const auditLogMock = jest.fn();
@@ -311,6 +404,118 @@ describe('Navigation', () => {
             originalError: { name: error.name, message: error.message },
           });
           expect(badRequestMock).not.toHaveBeenCalled();
+        });
+
+        it.each([
+          ['ApplicationError', new errors.ApplicationError('Rejected by a hook')],
+          ['ValidationError', new errors.ValidationError('Invalid by a hook')],
+          ['ForbiddenError', new errors.ForbiddenError('Forbidden by a hook')],
+        ])(
+          'should rethrow a %s thrown by a lifecycle hook, so Strapi formats it',
+          async (_name, error) => {
+            // Given
+            const internalServerErrorMock = jest.fn();
+            const badRequestMock = jest.fn();
+
+            (getPluginService as jest.Mock).mockReturnValue(
+              asProxy<AdminService>({ put: jest.fn().mockRejectedValue(error) })
+            );
+
+            const adminController = buildAdminController({ strapi });
+
+            // When
+            const result = adminController.put(
+              asProxy<KoaContext & KoaContextExtension>({
+                auditLog: jest.fn(),
+                params: { documentId: faker.string.uuid() },
+                request: asProxy<KoaContextExtension['request']>({
+                  body: getMockNavigation(),
+                }),
+                internalServerError: internalServerErrorMock,
+                badRequest: badRequestMock,
+              })
+            );
+
+            // Then
+            await expect(result).rejects.toBe(error);
+            expect(internalServerErrorMock).not.toHaveBeenCalled();
+            expect(badRequestMock).not.toHaveBeenCalled();
+          }
+        );
+
+        // An error built by another copy of `@strapi/utils` fails `instanceof`, but has the same shape.
+        const foreignStrapiError = (name: string, details: unknown = {}) =>
+          Object.assign(new Error('Rejected by a hook'), { name, details });
+
+        it.each([
+          ['ValidationError', foreignStrapiError('ValidationError')],
+          ['PolicyError', foreignStrapiError('PolicyError', { policy: 'read-only' })],
+        ])(
+          'should rethrow a %s from another copy of @strapi/utils, so Strapi formats it',
+          async (_name, error) => {
+            // Given
+            const internalServerErrorMock = jest.fn();
+
+            (getPluginService as jest.Mock).mockReturnValue(
+              asProxy<AdminService>({ put: jest.fn().mockRejectedValue(error) })
+            );
+
+            const adminController = buildAdminController({ strapi });
+
+            // When
+            const result = adminController.put(
+              asProxy<KoaContext & KoaContextExtension>({
+                auditLog: jest.fn(),
+                params: { documentId: faker.string.uuid() },
+                request: asProxy<KoaContextExtension['request']>({
+                  body: getMockNavigation(),
+                }),
+                internalServerError: internalServerErrorMock,
+                badRequest: jest.fn(),
+              })
+            );
+
+            // Then
+            await expect(result).rejects.toBe(error);
+            expect(internalServerErrorMock).not.toHaveBeenCalled();
+          }
+        );
+
+        it.each([
+          ['an Error without details', new Error('boom')],
+          ['an Error whose details are not an object', foreignStrapiError('X', 'not an object')],
+          ['an Error whose details are null', foreignStrapiError('X', null)],
+          [
+            'an object that is not an Error',
+            { name: 'ValidationError', message: 'boom', details: {} },
+          ],
+        ])('should answer 500 for %s', async (_name, error) => {
+          // Given
+          const internalServerErrorMock = jest.fn();
+
+          (getPluginService as jest.Mock).mockReturnValue(
+            asProxy<AdminService>({ put: jest.fn().mockRejectedValue(error) })
+          );
+
+          const adminController = buildAdminController({ strapi });
+
+          // When
+          await adminController.put(
+            asProxy<KoaContext & KoaContextExtension>({
+              auditLog: jest.fn(),
+              params: { documentId: faker.string.uuid() },
+              request: asProxy<KoaContextExtension['request']>({
+                body: getMockNavigation(),
+              }),
+              internalServerError: internalServerErrorMock,
+              badRequest: jest.fn(),
+            })
+          );
+
+          // Then
+          expect(internalServerErrorMock).toHaveBeenCalledWith('Unable to update', {
+            originalError: expect.any(Object),
+          });
         });
 
         it('should validate input', () => {
@@ -439,6 +644,7 @@ describe('Navigation', () => {
           const mockConfig = asProxy<NavigationPluginConfigDTO>({
             allowedLevels: faker.number.int(),
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           });
 
           const mockAdminService = asProxy<AdminService>({
@@ -465,6 +671,7 @@ describe('Navigation', () => {
           const mockConfig = asProxy<NavigationPluginConfigDTO>({
             allowedLevels: faker.number.int(),
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           });
 
           const mockAdminService = asProxy<AdminService>({
@@ -501,6 +708,7 @@ describe('Navigation', () => {
             isCacheEnabled: faker.datatype.boolean(),
             pathDefaultFields: {},
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           };
           const mockAdminService = asProxy<AdminService>({
             updateConfig: jest.fn(),
@@ -537,6 +745,7 @@ describe('Navigation', () => {
             isCacheEnabled: faker.datatype.boolean(),
             pathDefaultFields: {},
             preferCustomContentTypes: faker.datatype.boolean(),
+            strictMode: false,
           });
           const mockAdminService = asProxy<AdminService>({
             updateConfig: jest.fn(),

@@ -142,6 +142,7 @@ export const configSchema = z.object({
   pathDefaultFields: z.record(z.string(), z.string().array()),
   cascadeMenuAttached: z.boolean(),
   preferCustomContentTypes: z.boolean(),
+  strictMode: z.boolean(),
   allowedContentTypes: z.string().array(),
   restrictedContentTypes: z.string().array(),
   isCacheEnabled: z.boolean().optional(),

@@ -66,5 +66,6 @@ export const configSchema = z.object({
   pathDefaultFields: z.record(z.string(), z.any()),
   cascadeMenuAttached: z.boolean(),
   preferCustomContentTypes: z.boolean(),
+  strictMode: z.boolean().optional().default(false),
   isCacheEnabled: z.boolean().optional(),
 });

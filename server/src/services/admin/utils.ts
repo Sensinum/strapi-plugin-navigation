@@ -25,6 +25,23 @@ export const sendAuditLog = (
   }
 };
 
+/**
+ * Runs work that follows a committed write. The write cannot be undone, so a failure here is
+ * logged with its error and does not fail the caller, which would make the editor retry a change
+ * that is already stored.
+ */
+export const logIfFails = async (
+  strapi: Core.Strapi,
+  message: string,
+  run: () => unknown
+): Promise<void> => {
+  try {
+    await run();
+  } catch (error) {
+    strapi.log.error(message, error);
+  }
+};
+
 export const prepareAuditLog = (actions: NavigationAction[]): string => {
   return [
     ...new Set(

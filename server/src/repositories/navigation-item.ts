@@ -98,12 +98,14 @@ export const getNavigationItemRepository = once((context: { strapi: Core.Strapi 
     });
   },
 
-  removeForIds(ids: string[]) {
+  async removeForIds(ids: string[]): Promise<void> {
     const { itemModel } = getPluginModels(context);
 
-    return ids.map((id) =>
-      context.strapi.documents(itemModel.uid).delete({ documentId: id, populate: '*' })
-    );
+    // One after another, so a failed delete stops the rest instead of racing them inside the
+    // caller's transaction, and its error reaches the caller rather than going unhandled.
+    for (const id of ids) {
+      await context.strapi.documents(itemModel.uid).delete({ documentId: id, populate: '*' });
+    }
   },
 
   findForMasterIds(ids: number[]) {

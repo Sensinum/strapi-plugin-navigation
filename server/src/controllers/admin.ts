@@ -1,4 +1,5 @@
 import { Core } from '@strapi/strapi';
+import { errors } from '@strapi/utils';
 import { Context as KoaContext } from 'koa';
 import * as z from 'zod';
 import { InvalidParamNavigationError } from '../app-errors';
@@ -10,6 +11,42 @@ export type KoaContextExtension = {
   request: KoaContext['request'] & {
     body: unknown;
   };
+};
+
+/**
+ * Strapi's own errors, thrown by a lifecycle hook of the host app. The shape is checked as well as
+ * the class, because an app can hold another copy of `@strapi/utils` than the plugin does, and an
+ * error from that copy fails `instanceof`. Every `ApplicationError` has a `details` object.
+ */
+const hasDetailsObject = (value: object): boolean =>
+  'details' in value && typeof value.details === 'object' && value.details !== null;
+
+const isStrapiApplicationError = (error: unknown): error is Error =>
+  error instanceof errors.ApplicationError || (error instanceof Error && hasDetailsObject(error));
+
+/**
+ * Answers a failed create or update. Invalid input is the editor's to fix, so it is a 400 with its
+ * message. A lifecycle hook cancels a save by throwing a Strapi error, and Strapi's error
+ * middleware owns its status and body, so it is passed on instead of being flattened into a 500.
+ */
+const respondToSaveError = (ctx: KoaContext, error: unknown, failureMessage: string) => {
+  if (error instanceof z.ZodError || error instanceof InvalidParamNavigationError) {
+    return ctx.badRequest(error.message);
+  }
+
+  if (isStrapiApplicationError(error)) {
+    throw error;
+  }
+
+  const originalError =
+    error instanceof Error
+      ? {
+          name: error.name,
+          message: error.message,
+        }
+      : {};
+
+  return ctx.internalServerError(failureMessage, { originalError });
 };
 
 export default function adminController(context: { strapi: Core.Strapi }) {
@@ -35,15 +72,7 @@ export default function adminController(context: { strapi: Core.Strapi }) {
           auditLog,
         });
       } catch (error) {
-        const originalError =
-          error instanceof Error
-            ? {
-                name: error.name,
-                message: error.message,
-              }
-            : {};
-
-        return ctx.internalServerError('Unable to create', { originalError });
+        return respondToSaveError(ctx, error, 'Unable to create');
       }
     },
 
@@ -64,19 +93,7 @@ export default function adminController(context: { strapi: Core.Strapi }) {
           }),
         });
       } catch (error) {
-        if (error instanceof z.ZodError) {
-          return ctx.badRequest(error.message);
-        }
-
-        const originalError =
-          error instanceof Error
-            ? {
-                name: error.name,
-                message: error.message,
-              }
-            : {};
-
-        return ctx.internalServerError('Unable to update', { originalError });
+        return respondToSaveError(ctx, error, 'Unable to update');
       }
     },
 

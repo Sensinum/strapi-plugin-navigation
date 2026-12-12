@@ -25,6 +25,7 @@ export type NavigationPluginConfigDTO = Pick<
   | 'allowedLevels'
   | 'cascadeMenuAttached'
   | 'preferCustomContentTypes'
+  | 'strictMode'
   | 'contentTypesNameFields'
   | 'contentTypesPopulate'
   | 'gql'

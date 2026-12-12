@@ -1,6 +1,7 @@
 import { faker } from '@faker-js/faker';
 import { Core } from '@strapi/strapi';
 
+import { InvalidParamNavigationError } from '../../src/app-errors';
 import { CreateBranchNavigationItemDTO } from '../../src/dtos';
 import { getGenericRepository, getNavigationItemRepository } from '../../src/repositories';
 import { NavigationDBSchema, NavigationItemDBSchema } from '../../src/schemas';
@@ -467,6 +468,18 @@ describe('CommonService', () => {
       expect(mockRemove).toHaveBeenCalledTimes(2);
       expect(result).toHaveLength(2);
     });
+
+    it('should stop walking a removed subtree deeper than the walk limit', async () => {
+      const service = commonService({ strapi });
+      const grandchild = makeItem();
+      const parent = makeItem({ items: [makeItem({ items: [grandchild] })] });
+
+      await expect(
+        service.removeBranch({ navigationItems: [parent], depthMax: 2 })
+      ).rejects.toThrow('Navigation item walk exceeded 2 items');
+
+      expect(mockRemove).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe('updateBranch()', () => {
@@ -587,6 +600,27 @@ describe('CommonService', () => {
 
       expect(mockSave).toHaveBeenCalled();
     });
+
+    it('should pass strict mode down to the children analysis', async () => {
+      const service = commonService({ strapi });
+      const analyzeSpy = jest.spyOn(service, 'analyzeBranch');
+
+      await service.updateBranch({
+        action: {},
+        masterEntity: getMasterEntity(),
+        navigationItems: [
+          {
+            ...makeItem(),
+            updated: false,
+            items: [getNewNavigationItem({ documentId: undefined, id: undefined })] as any,
+          },
+        ],
+        parentItem: undefined,
+        strictMode: true,
+      });
+
+      expect(analyzeSpy).toHaveBeenCalledWith(expect.objectContaining({ strictMode: true }));
+    });
   });
 
   describe('analyzeBranch()', () => {
@@ -647,6 +681,64 @@ describe('CommonService', () => {
       expect(mockRemove).toHaveBeenCalledWith(toRemove);
     });
 
+    it('should run the create, remove and update branches one after another', async () => {
+      const service = commonService({ strapi });
+      const log: string[] = [];
+      // A branch yields before it ends, so a branch started in parallel would show up in between.
+      const branch = (name: string) => async () => {
+        log.push(`${name} start`);
+        await Promise.resolve();
+        log.push(`${name} end`);
+
+        return [];
+      };
+
+      jest.spyOn(service, 'createBranch').mockImplementation(branch('create'));
+      jest.spyOn(service, 'removeBranch').mockImplementation(branch('remove'));
+      jest.spyOn(service, 'updateBranch').mockImplementation(branch('update'));
+
+      await service.analyzeBranch({
+        navigationItems: [],
+        masterEntity: getMasterEntity(),
+        prevAction: {},
+      });
+
+      expect(log).toEqual([
+        'create start',
+        'create end',
+        'remove start',
+        'remove end',
+        'update start',
+        'update end',
+      ]);
+    });
+
+    it.each([
+      ['create', ['removeBranch', 'updateBranch']],
+      ['remove', ['updateBranch']],
+    ] as const)(
+      'should not start a later branch once the %s branch has failed',
+      async (failing, later) => {
+        const service = commonService({ strapi });
+        const failure = new Error(`hook rejected the ${failing}`);
+
+        jest.spyOn(service, 'createBranch').mockResolvedValue([]);
+        jest.spyOn(service, 'removeBranch').mockResolvedValue([]);
+        jest.spyOn(service, 'updateBranch').mockResolvedValue([]);
+        jest.spyOn(service, `${failing}Branch`).mockRejectedValue(failure);
+
+        await expect(
+          service.analyzeBranch({
+            navigationItems: [],
+            masterEntity: getMasterEntity(),
+            prevAction: {},
+          })
+        ).rejects.toBe(failure);
+
+        later.forEach((name) => expect(service[name]).not.toHaveBeenCalled());
+      }
+    );
+
     it('should propagate prevAction flags', async () => {
       const service = commonService({ strapi });
       const masterEntity = getMasterEntity();
@@ -682,7 +774,185 @@ describe('CommonService', () => {
           parentItem: parentItem as any,
           prevAction: {},
         })
-      ).rejects.toMatchObject({ type: 'NavigationError' });
+      ).rejects.toMatchObject({ type: 'InvalidParamNavigationError' });
+    });
+
+    it('should skip the sibling check when strict mode is on', async () => {
+      const service = commonService({ strapi });
+      const masterEntity = getMasterEntity();
+
+      const sharedPath = '/dup';
+      const existingChild = makeItem({ path: sharedPath, id: 5 });
+      const parentItem = makeItem({ items: [existingChild] });
+
+      const newItem = getNewNavigationItem({
+        documentId: undefined,
+        id: undefined,
+        path: sharedPath,
+        type: 'INTERNAL',
+      });
+
+      await expect(
+        service.analyzeBranch({
+          navigationItems: [newItem] as any,
+          masterEntity,
+          parentItem: parentItem as any,
+          prevAction: {},
+          strictMode: true,
+        })
+      ).resolves.toBeDefined();
+    });
+  });
+
+  describe('assertNoPathConflicts()', () => {
+    const entry = (documentId: string) => ({ __type: 'api::page.page', documentId });
+
+    it('should not check anything when strict mode is off', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            { title: 'First', type: 'INTERNAL', path: '/test', related: entry('1') },
+            { title: 'Second', type: 'INTERNAL', path: '/test', related: entry('2') },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: false,
+        })
+      ).not.toThrow();
+    });
+
+    it('should accept a navigation with no conflicts when strict mode is on', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            { title: 'First', type: 'INTERNAL', path: '/a', related: entry('1') },
+            { title: 'Second', type: 'INTERNAL', path: '/b', related: entry('2') },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: true,
+        })
+      ).not.toThrow();
+    });
+
+    it('should accept the same entry at one path under different parents when strict mode is on', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            {
+              title: 'Parent A',
+              type: 'WRAPPER',
+              path: null,
+              items: [{ title: 'First', type: 'INTERNAL', path: 'test', related: entry('1') }],
+            },
+            {
+              title: 'Parent B',
+              type: 'WRAPPER',
+              path: null,
+              items: [{ title: 'Second', type: 'INTERNAL', path: 'test', related: entry('1') }],
+            },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: true,
+        })
+      ).not.toThrow();
+    });
+
+    it('should reject the same entry twice under one parent when strict mode is on', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            { title: 'First', type: 'INTERNAL', path: '/test', related: entry('1') },
+            { title: 'Second', type: 'INTERNAL', path: '/test', related: entry('1') },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: true,
+        })
+      ).toThrow(InvalidParamNavigationError);
+    });
+
+    it('should reject a conflict nested anywhere in the navigation when strict mode is on', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            {
+              title: 'Parent',
+              type: 'WRAPPER',
+              path: null,
+              items: [{ title: 'Nested', type: 'INTERNAL', path: 'test', related: entry('1') }],
+            },
+            { title: 'Other', type: 'INTERNAL', path: '/test', related: entry('2') },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: true,
+        })
+      ).toThrow(InvalidParamNavigationError);
+    });
+
+    it('should name the conflicting path and items in the error', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            { title: 'First', type: 'INTERNAL', path: '/test', related: entry('1') },
+            { title: 'Second', type: 'INTERNAL', path: '/test', related: entry('2') },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: true,
+        })
+      ).toThrow('"/test" for First, Second');
+    });
+
+    it('should list every conflicting path, each with its titles', () => {
+      const service = commonService({ strapi });
+
+      expect(() =>
+        service.assertNoPathConflicts({
+          navigationItems: [
+            { title: 'A1', type: 'INTERNAL', path: '/a', related: entry('1') },
+            { title: 'A2', type: 'INTERNAL', path: '/a', related: entry('2') },
+            { title: 'B1', type: 'INTERNAL', path: '/b', related: entry('3') },
+            { title: 'B2', type: 'INTERNAL', path: '/b', related: entry('4') },
+          ] as unknown as NavigationItemDBSchema[],
+          strictMode: true,
+        })
+      ).toThrow('Duplicate paths in navigation: "/a" for A1, A2; "/b" for B1, B2');
+    });
+
+    it('should cap the listed conflicts and count the rest', () => {
+      const service = commonService({ strapi });
+      const navigationItems = Array.from({ length: 7 }).flatMap((_, index) => [
+        { title: `X${index}`, type: 'INTERNAL', path: `/p${index}`, related: entry(`a${index}`) },
+        { title: `Y${index}`, type: 'INTERNAL', path: `/p${index}`, related: entry(`b${index}`) },
+      ]) as unknown as NavigationItemDBSchema[];
+
+      let message = '';
+
+      try {
+        service.assertNoPathConflicts({ navigationItems, strictMode: true });
+      } catch (error) {
+        message = (error as Error).message;
+      }
+
+      expect(message).toContain('"/p4" for X4, Y4');
+      expect(message).not.toContain('/p5');
+      expect(message).toMatch(/; and 2 more$/);
+    });
+
+    it('should answer a navigation over the item limit as an invalid param', () => {
+      const service = commonService({ strapi });
+      const navigationItems = Array.from({ length: 10001 }, (_, index) => ({
+        title: `Item ${index}`,
+        type: 'WRAPPER',
+        path: `/item-${index}`,
+      })) as unknown as NavigationItemDBSchema[];
+
+      expect(() => service.assertNoPathConflicts({ navigationItems, strictMode: true })).toThrow(
+        InvalidParamNavigationError
+      );
     });
   });
 
@@ -747,7 +1017,7 @@ describe('CommonService', () => {
               items: [{ title: 'Existing Item', path: '/dup', type: 'INTERNAL', id: 5 }],
             },
           })
-        ).rejects.toMatchObject({ type: 'NavigationError' });
+        ).rejects.toMatchObject({ type: 'InvalidParamNavigationError' });
       });
 
       it('should resolve when duplicate paths exist but items share the same id (editing same item)', async () => {
@@ -1005,6 +1275,35 @@ describe('CommonService', () => {
     });
   });
 
+  describe('isStrictMode()', () => {
+    const storedConfig = (strictMode: boolean) => ({
+      contentTypes: [],
+      contentTypesNameFields: { default: ['title'] },
+      contentTypesPopulate: {},
+      additionalFields: [],
+      pathDefaultFields: {},
+      allowedLevels: 2,
+      cascadeMenuAttached: true,
+      gql: { navigationItemRelated: [] },
+      preferCustomContentTypes: false,
+      strictMode,
+      defaultContentType: '',
+    });
+
+    it.each([true, false])(
+      'should answer %s as stored in the plugin config',
+      async (strictMode) => {
+        (global as any).strapi = {
+          store: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue(storedConfig(strictMode)),
+          }),
+        };
+
+        await expect(commonService({ strapi }).isStrictMode()).resolves.toBe(strictMode);
+      }
+    );
+  });
+
   describe('setDefaultConfig()', () => {
     it('should call configSetup with forceDefault=true and return its result', async () => {
       const { configSetup } = jest.requireMock('../../src/config');
@@ -1030,6 +1329,7 @@ describe('CommonService', () => {
       cascadeMenuAttached: true,
       gql: { navigationItemRelated: [] },
       preferCustomContentTypes: false,
+      strictMode: false,
       defaultContentType: '',
     };
 
@@ -1580,6 +1880,7 @@ describe('CommonService', () => {
         cascadeMenuAttached: true,
         gql: { navigationItemRelated: [] },
         preferCustomContentTypes: false,
+        strictMode: false,
         defaultContentType: '',
       };
 

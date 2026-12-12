@@ -215,6 +215,8 @@ const fr = {
         error: "Impossible d'enregistrer la navigation. Vérifiez les outils de développement.",
       },
       reservedPath: 'Le chemin « null » est réservé. Modifiez-le pour : {titles}.',
+      pathConflicts:
+        'Des éléments partagent un chemin : {paths}. Modifiez un élément de chaque paire avant d’enregistrer.',
     },
     error: {
       common: 'Erreur lors du traitement de la demande.',
@@ -283,6 +285,10 @@ const fr = {
         preferCustomContentTypes: {
           label: 'Préférer les types de contenu API',
           hint: 'Préférer utiliser uniquement les types de contenu préfixés par api:: ou plugin::',
+        },
+        strictMode: {
+          label: 'Mode strict',
+          hint: 'Refuse une navigation dans laquelle deux éléments seraient affichés sur le même chemin dans toute la navigation. Les éléments pointant vers la même entrée peuvent partager un chemin s’ils sont sous des parents différents.',
         },
         contentTypes: {
           label: 'Activer la navigation pour',

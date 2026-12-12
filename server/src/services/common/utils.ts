@@ -1,5 +1,5 @@
 import { getGenericRepository } from '../../repositories';
-import { NavigationError } from '../../app-errors';
+import { InvalidParamNavigationError } from '../../app-errors';
 import { NavigationItemType } from '../../schemas';
 import { Core, UID } from '@strapi/types';
 import { isEmpty } from 'lodash';
@@ -25,8 +25,9 @@ export const checkDuplicatePath = ({
       for (let item of checkData) {
         for (let _ of parentItem.items) {
           if (_.path === item.path && _.id !== item.id && item.type === 'INTERNAL' && !_.removed) {
+            // The editor submitted the duplicate, so it is a bad request rather than a server error.
             return reject(
-              new NavigationError(
+              new InvalidParamNavigationError(
                 `Duplicate path:${item.path} in parent: ${parentItem.title || 'root'} for ${item.title} and ${_.title} items`,
                 {
                   parentTitle: parentItem.title,
