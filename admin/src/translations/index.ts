@@ -10,6 +10,7 @@ const trads = {
   fr: () => import('./fr'),
   ca: () => import('./ca'),
   ar: () => import('./ar'),
+  ja: () => import('./ja'),
 };
 
 export const getTradId = (msg: string) => `${PLUGIN_ID}.${msg}`;
