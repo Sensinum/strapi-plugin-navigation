@@ -1,18 +1,18 @@
 import { Core } from '@strapi/strapi';
-import { CreateBranchNavigationItemDTO, NavigationItemDTO } from '../../dtos';
-import { DynamicSchemas, NavigationDBSchema } from '../../schemas';
+import { NavigationItemDTO } from '../../dtos';
+import { DynamicSchemas, NavigationView, SnapshotTreeItem } from '../../schemas';
 import { NavigationAction } from '../../types';
 
 export type AuditLogContext = { emit: (e: string, d: AuditLogParams) => void };
 export type AuditLogParams =
   | {
       actionType: string;
-      oldEntity: NavigationDBSchema;
-      newEntity: NavigationDBSchema;
+      oldEntity: NavigationView;
+      newEntity: NavigationView;
     }
   | {
       actionType: 'DELETE';
-      entity: NavigationDBSchema;
+      entity: NavigationView;
     };
 
 export const sendAuditLog = (
@@ -40,7 +40,7 @@ export const prepareAuditLog = (actions: NavigationAction[]): string => {
 };
 
 type FillCopyContext = {
-  master: NavigationDBSchema;
+  master: NavigationView;
   strapi: Core.Strapi;
   locale: string;
   entities: Map<string, NavigationItemDTO['related']>;
@@ -48,7 +48,7 @@ type FillCopyContext = {
 
 export const processItems =
   (context: FillCopyContext) =>
-  async (item: CreateBranchNavigationItemDTO): Promise<CreateBranchNavigationItemDTO> => {
+  async (item: SnapshotTreeItem): Promise<SnapshotTreeItem> => {
     return {
       title: item.title,
       path: item.path,
@@ -62,9 +62,7 @@ export const processItems =
       removed: false,
       updated: true,
       externalPath: item.externalPath,
-      items: item.items
-        ? await Promise.all(item.items.map(processItems(context)))
-        : ([] as CreateBranchNavigationItemDTO[]),
+      items: item.items ? await Promise.all(item.items.map(processItems(context))) : [],
       master: context.master,
       parent: undefined,
       related: item.related,

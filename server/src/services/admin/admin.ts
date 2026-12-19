@@ -12,19 +12,18 @@ import {
   upperFirst,
 } from 'lodash';
 import pluralize from 'pluralize';
-import { FillNavigationError, InvalidParamNavigationError } from '../../app-errors';
-import { ConfigContentTypeDTO, NavigationDTO, NavigationPluginConfigDTO } from '../../dtos';
+import { InvalidParamNavigationError } from '../../app-errors';
+import { ConfigContentTypeDTO, NavigationPluginConfigDTO } from '../../dtos';
 import {
   getAudienceRepository,
   getGenericRepository,
-  getNavigationItemRepository,
   getNavigationRepository,
 } from '../../repositories';
 import {
   DynamicSchemas,
   NavigationDBSchema,
   NavigationItemCustomField,
-  NavigationItemDBSchema,
+  NavigationView,
   ReadNavigationItemFromLocaleSchema,
   contentTypeFullSchema,
   readNavigationItemFromLocaleSchema,
@@ -34,26 +33,38 @@ import {
   CONTENT_TYPES_NAME_FIELDS_DEFAULTS,
   KIND_TYPES,
   RESTRICTED_CONTENT_TYPES,
-  getPluginModels,
   getPluginService,
   isContentTypeEligible,
   singularize,
   validateAdditionalFields,
 } from '../../utils';
 import {
+  AttachToReleaseInput,
   ConfigInput,
+  CreateReleaseInput,
   DeleteInput,
+  DiscardInput,
   FillFromOtherLocaleInput,
   GetByIdInput,
   GetContentTypeItemsInput,
   GetInput,
-  I18nNavigationContentsCopyInput,
   PostInput,
+  PublishInput,
   PutInput,
   ReadNavigationItemFromLocaleInput,
   UpdateConfigInput,
 } from './types';
-import { getCacheStatus, intercalate, prepareAuditLog, processItems, sendAuditLog } from './utils';
+import { getCacheStatus, intercalate } from './utils';
+import { selectNavigationEditor } from './editor';
+import {
+  attachSnapshotToRelease,
+  contentReleasesAvailable,
+  createReleaseForSnapshot,
+  discardSnapshotNavigation,
+  listPlannedReleases,
+  publishSnapshotNavigation,
+  transitionReleasesConfig,
+} from '../releases';
 
 export type AdminService = ReturnType<typeof adminService>;
 
@@ -78,6 +89,7 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       pathDefaultFields,
       allowedLevels,
       preferCustomContentTypes,
+      contentReleases,
     } = config;
 
     const isGQLPluginEnabled = !!context.strapi.plugin('graphql');
@@ -124,6 +136,11 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       ...extendedResult,
       isCacheEnabled: cacheStatus.enabled,
       isCachePluginEnabled: cacheStatus.hasCachePlugin,
+      contentReleases: Boolean(contentReleases),
+      contentReleasesAvailable: contentReleasesAvailable(context),
+      contentReleasesHasCondition: Boolean(
+        context.strapi.contentType('plugin::content-releases.release')?.attributes?.releaseCondition
+      ),
     };
   },
 
@@ -257,274 +274,24 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
     }, [] as ConfigContentTypeDTO[]);
   },
 
-  async get({ ids, locale }: GetInput): Promise<NavigationDBSchema[]> {
-    let filters: Record<string, unknown> = {};
-
-    if (ids && ids.length) {
-      filters.id = { $in: ids };
-    }
-
-    const dbResults = await getNavigationRepository(context).find({
-      filters,
-      locale: locale || '*',
-      limit: Number.MAX_SAFE_INTEGER,
-      populate: ['items', 'items.parent', 'items.audience', 'items.related'],
-    });
-
-    const buildItemsStructure = ({
-      allItems,
-      item,
-      parent,
-    }: {
-      item: NavigationItemDBSchema;
-      parent?: NavigationItemDBSchema;
-      allItems: Array<NavigationItemDBSchema>;
-    }): NavigationItemDBSchema => {
-      const children = allItems.filter((child) => child.parent?.documentId === item.documentId);
-
-      return {
-        ...item,
-        parent,
-        items: children
-          .map((child) =>
-            buildItemsStructure({
-              parent: item,
-              item: child,
-              allItems,
-            })
-          )
-          .sort((a, b) => a.order - b.order),
-      };
-    };
-
-    return dbResults.map((navigation: NavigationDBSchema) => ({
-      ...navigation,
-      items: navigation.items
-        ?.filter((item) => !item.parent)
-        .map((item) =>
-          buildItemsStructure({
-            allItems: navigation.items ?? [],
-            item,
-          })
-        )
-        .sort((a, b) => a.order - b.order),
-    }));
+  async get(input: GetInput): Promise<NavigationView[]> {
+    return (await selectNavigationEditor(context)).get(input);
   },
 
-  async getById({ documentId, locale, populate = [] }: GetByIdInput): Promise<NavigationDBSchema> {
-    const commonService = getPluginService(context, 'common');
-    const { defaultLocale } = await commonService.readLocale();
-    const filters: Record<string, any> = {
-      documentId,
-    };
-
-    const navigation = await getNavigationRepository(context).findOne({
-      filters,
-      locale: locale || defaultLocale,
-    });
-
-    const dbNavigationItems = await getNavigationItemRepository(context).find({
-      filters: { master: navigation.id },
-      locale: locale || defaultLocale,
-      limit: Number.MAX_SAFE_INTEGER,
-      order: [{ order: 'asc' }],
-      populate: ['parent', 'audience', ...populate],
-    });
-
-    return {
-      ...navigation,
-      items: commonService
-        .buildNestedStructure({
-          navigationItems: dbNavigationItems,
-        })
-        .filter(({ parent }) => !parent),
-    };
+  async getById(input: GetByIdInput): Promise<NavigationView> {
+    return (await selectNavigationEditor(context)).getById(input);
   },
 
-  async post({ auditLog, payload }: PostInput): Promise<NavigationDTO> {
-    const { masterModel } = getPluginModels(context);
-
-    const commonService = getPluginService(context, 'common');
-
-    const { defaultLocale, restLocale } = await commonService.readLocale();
-
-    const repository = getNavigationRepository(context);
-
-    const navigationSummary: NavigationDBSchema[] = [];
-
-    const { name, visible } = payload;
-    const slug = await commonService.getSlug({ query: name });
-
-    const mainNavigation = await repository.save({
-      name,
-      visible,
-      locale: defaultLocale,
-      slug,
-    });
-
-    navigationSummary.push(await this.getById({ documentId: mainNavigation.documentId }));
-
-    for (const localeCode of restLocale) {
-      const newLocaleNavigation = await repository.save({
-        name,
-        visible,
-        locale: localeCode,
-        slug,
-        documentId: mainNavigation.documentId,
-      });
-
-      navigationSummary.push(await this.getById({ documentId: newLocaleNavigation.documentId }));
-    }
-
-    navigationSummary.map((navigation) => {
-      sendAuditLog(auditLog, 'onChangeNavigation', {
-        actionType: 'CREATE',
-        oldEntity: navigation,
-        newEntity: navigation,
-      });
-    });
-
-    await commonService.emitEvent({
-      entity: mainNavigation,
-      event: 'entry.create',
-      uid: masterModel.uid,
-    });
-
-    return {
-      ...mainNavigation,
-      items: [],
-    };
+  async post(input: PostInput): Promise<NavigationView> {
+    return (await selectNavigationEditor(context)).post(input);
   },
 
-  async put({ auditLog, payload }: PutInput): Promise<NavigationDBSchema> {
-    const { masterModel } = getPluginModels(context);
-
-    const commonService = getPluginService(context, 'common');
-    const { defaultLocale, restLocale } = await commonService.readLocale();
-
-    const repository = getNavigationRepository(context);
-
-    const { name, visible, items } = payload;
-
-    const currentNavigation = await repository.findOne({
-      filters: { documentId: payload.documentId },
-      locale: payload.locale,
-      populate: '*',
-    });
-    const currentNavigationAsDTO = await this.getById({
-      documentId: payload.documentId,
-      locale: payload.locale,
-    });
-
-    const detailsHaveChanged =
-      currentNavigation.name !== name || currentNavigation.visible !== visible;
-
-    if (detailsHaveChanged) {
-      const newSlug = name
-        ? await commonService.getSlug({
-            query: name,
-          })
-        : currentNavigation.slug;
-
-      const allNavigations = await Promise.all(
-        [defaultLocale, ...restLocale].map((locale) =>
-          repository.findOne({
-            filters: { documentId: currentNavigation.documentId },
-            locale,
-          })
-        )
-      );
-
-      for (const navigation of allNavigations) {
-        await repository.save({
-          documentId: navigation.documentId,
-          id: navigation.id,
-          slug: newSlug,
-          locale: navigation.locale,
-          name,
-          visible,
-        });
-      }
-    }
-
-    await commonService
-      .analyzeBranch({
-        navigationItems: items ?? [],
-        masterEntity: currentNavigation,
-        prevAction: {},
-      })
-      .then(prepareAuditLog)
-      .then(async (actionType) => {
-        const newEntity = await this.getById({ documentId: currentNavigation.documentId });
-
-        sendAuditLog(auditLog, 'onChangeNavigation', {
-          actionType,
-          oldEntity: currentNavigationAsDTO,
-          newEntity,
-        });
-      });
-
-    await commonService.emitEvent({
-      entity: await repository.findOne({
-        filters: { documentId: payload.documentId },
-        populate: '*',
-      }),
-      event: 'entry.update',
-      uid: masterModel.uid,
-    });
-
-    return await this.getById({
-      documentId: payload.documentId,
-      locale: payload.locale,
-      populate: ['related'],
-    });
+  async put(input: PutInput): Promise<NavigationView> {
+    return (await selectNavigationEditor(context)).put(input);
   },
 
-  async delete({ auditLog, documentId }: DeleteInput): Promise<void> {
-    const navigationRepository = getNavigationRepository(context);
-    const navigationItemRepository = getNavigationItemRepository(context);
-
-    const navigationAsDTO = await this.getById({ documentId });
-
-    // TODO: remove when cascade deletion is present
-    // NOTE: Delete many with relation `where` crashes ORM
-    const cleanNavigationItems = async (masterIds: Array<number>) => {
-      if (masterIds.length < 1) {
-        return;
-      }
-
-      await navigationItemRepository.removeForIds(
-        await navigationItemRepository
-          .findForMasterIds(masterIds)
-          .then((_: Array<NavigationItemDBSchema>) =>
-            _.reduce<Array<string>>((acc, { documentId }) => {
-              if (documentId) {
-                acc.push(documentId);
-              }
-
-              return acc;
-            }, [])
-          )
-      );
-    };
-
-    const navigation = await navigationRepository.findOne({
-      filters: { documentId },
-      populate: '*',
-    });
-    const allNavigations = await navigationRepository.find({
-      filters: { documentId: navigation.documentId },
-      locale: '*',
-      populate: '*',
-    });
-
-    await cleanNavigationItems(allNavigations.map(({ id }: NavigationDBSchema) => id));
-    await navigationRepository.remove({ documentId: navigation.documentId, locale: '*' });
-
-    sendAuditLog(auditLog, 'onNavigationDeletion', {
-      entity: navigationAsDTO,
-      actionType: 'DELETE',
-    });
+  async delete(input: DeleteInput): Promise<void> {
+    return (await selectNavigationEditor(context)).delete(input);
   },
 
   async restart(): Promise<void> {
@@ -547,28 +314,7 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
       return;
     }
 
-    const commonService = getPluginService(context, 'common');
-
-    const { defaultLocale } = await commonService.readLocale();
-
-    const repository = getNavigationRepository(context);
-
-    const navigations = await repository.find({
-      limit: Number.MAX_SAFE_INTEGER,
-      locale: defaultLocale,
-    });
-
-    await Promise.all(
-      navigations.map(({ name, visible, slug, documentId }) =>
-        repository.save({
-          name,
-          visible,
-          locale: newLocale,
-          slug,
-          documentId,
-        })
-      )
-    );
+    return (await selectNavigationEditor(context)).refreshNavigationLocale(newLocale);
   },
 
   async updateConfig({ config: newConfig }: UpdateConfigInput): Promise<void> {
@@ -584,7 +330,13 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
 
     validateAdditionalFields(newConfig.additionalFields);
 
-    await pluginStore.set({ key: 'config', value: newConfig });
+    await transitionReleasesConfig(context, {
+      previousEnabled: config.contentReleases === true,
+      nextEnabled: newConfig.contentReleases === true,
+      persist: async () => {
+        await pluginStore.set({ key: 'config', value: newConfig });
+      },
+    });
 
     const removedFields = differenceBy(
       config.additionalFields,
@@ -605,69 +357,8 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
     }
   },
 
-  async fillFromOtherLocale({
-    auditLog,
-    source,
-    target,
-    documentId,
-  }: FillFromOtherLocaleInput): Promise<NavigationDBSchema> {
-    const targetEntity = await this.getById({ documentId, locale: target });
-
-    return await this.i18nNavigationContentsCopy({
-      source: await this.getById({ documentId, locale: source, populate: ['related'] }),
-      target: targetEntity,
-    })
-      .then(() => this.getById({ documentId, locale: target, populate: ['related'] }))
-      .then((newEntity) => {
-        sendAuditLog(auditLog, 'onChangeNavigation', {
-          actionType: 'UPDATE',
-          oldEntity: targetEntity,
-          newEntity,
-        });
-
-        return newEntity;
-      });
-  },
-
-  async i18nNavigationContentsCopy({
-    source,
-    target,
-  }: I18nNavigationContentsCopyInput): Promise<void> {
-    const commonService = getPluginService(context, 'common');
-    const sourceItems = source.items ?? [];
-    const navigationRepository = getNavigationRepository(context);
-
-    if (target.items?.length) {
-      throw new FillNavigationError('Current navigation is non-empty');
-    }
-
-    if (!target.locale) {
-      throw new FillNavigationError('Current navigation does not have specified locale');
-    }
-
-    if (!sourceItems.length) {
-      throw new FillNavigationError('Source navigation is empty');
-    }
-
-    const entities = new Map();
-
-    const itemProcessor = processItems({
-      master: target,
-      locale: target.locale,
-      strapi,
-      entities,
-    });
-
-    await commonService.createBranch({
-      action: { create: true },
-      masterEntity: await navigationRepository.findOne({
-        filters: { documentId: target.documentId },
-        locale: target.locale,
-        populate: '*',
-      }),
-      navigationItems: await Promise.all(sourceItems.map(itemProcessor)),
-      parentItem: undefined,
-    });
+  async fillFromOtherLocale(input: FillFromOtherLocaleInput): Promise<NavigationView> {
+    return (await selectNavigationEditor(context)).fillFromOtherLocale(input);
   },
 
   async readNavigationItemFromLocale({
@@ -675,8 +366,9 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
     source,
     target,
   }: ReadNavigationItemFromLocaleInput): Promise<ReadNavigationItemFromLocaleSchema> {
-    const sourceNavigation = await this.getById({ documentId: source });
-    const targetNavigation = await this.getById({ documentId: target });
+    const editor = await selectNavigationEditor(context);
+    const sourceNavigation = await editor.getById({ documentId: source });
+    const targetNavigation = await editor.getById({ documentId: target });
 
     if (!sourceNavigation) {
       throw new errors.NotFoundError('Unable to find source navigation for specified query');
@@ -786,6 +478,26 @@ const adminService = (context: { strapi: Core.Strapi }) => ({
     await cacheStore.clearByRegexp([regex]);
 
     return { success: true };
+  },
+
+  publish(input: PublishInput) {
+    return publishSnapshotNavigation(context, input);
+  },
+
+  discard(input: DiscardInput) {
+    return discardSnapshotNavigation(context, input);
+  },
+
+  listReleases() {
+    return listPlannedReleases(context);
+  },
+
+  attachToRelease(input: AttachToReleaseInput) {
+    return attachSnapshotToRelease(context, input);
+  },
+
+  createRelease(input: CreateReleaseInput) {
+    return createReleaseForSnapshot(context, input);
   },
 });
 

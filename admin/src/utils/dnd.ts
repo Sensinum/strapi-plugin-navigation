@@ -49,10 +49,8 @@ export const getNavigationSortableData = (
   return isNavigationSortableData(current) ? current : undefined;
 };
 
-export const getNavigationItemStructureId = (
-  structurePrefix: string,
-  index: number
-): string => (structurePrefix ? `${structurePrefix}.${index}` : index.toString());
+export const getNavigationItemStructureId = (structurePrefix: string, index: number): string =>
+  structurePrefix ? `${structurePrefix}.${index}` : index.toString();
 
 export const getNavigationItemSortableId = (
   item: NavigationItemSchema,
@@ -100,10 +98,8 @@ const centerOfRect = (rect: ClientRect) => ({
   y: rect.top + rect.height * 0.5,
 });
 
-const distanceBetween = (
-  a: { x: number; y: number },
-  b: { x: number; y: number }
-) => Math.hypot(a.x - b.x, a.y - b.y);
+const distanceBetween = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+  Math.hypot(a.x - b.x, a.y - b.y);
 
 const getSameLevelItems = (
   droppableContainers:
@@ -156,10 +152,7 @@ const navigationCollisionDetection: CollisionDetection = (args) => {
     return siblingCollisions;
   }
 
-  const homeDistance = distanceBetween(
-    centerOfRect(args.collisionRect),
-    centerOfRect(initialRect)
-  );
+  const homeDistance = distanceBetween(centerOfRect(args.collisionRect), centerOfRect(initialRect));
   const bestSiblingDistance = siblingCollisions[0]?.data?.value;
   const bestDistance =
     typeof bestSiblingDistance === 'number' ? bestSiblingDistance : Number.POSITIVE_INFINITY;

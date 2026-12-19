@@ -57,6 +57,7 @@ export const navigationSchema = z.object({
   locale: z.string(),
   visible: z.boolean(),
   items: z.array(navigationItemSchema),
+  hasPublishedVersion: z.boolean().optional(),
 });
 
 const navigationCustomFieldBase = z.object({
@@ -75,9 +76,7 @@ export type NavigationItemCustomFieldSelect = z.infer<typeof navigationItemCusto
 const navigationItemCustomFieldSelect = navigationCustomFieldBase.extend({
   type: z.literal('select'),
   multi: z.boolean(),
-  options: z
-    .array(z.string(), { error: 'requiredError' })
-    .min(1, { error: 'requiredError' }),
+  options: z.array(z.string(), { error: 'requiredError' }).min(1, { error: 'requiredError' }),
 });
 
 export type NavigationItemCustomFieldPrimitive = z.infer<typeof navigationItemCustomFieldPrimitive>;
@@ -146,6 +145,7 @@ export const configSchema = z.object({
   restrictedContentTypes: z.string().array(),
   isCacheEnabled: z.boolean().optional(),
   isCachePluginEnabled: z.boolean().optional(),
+  contentReleases: z.boolean().default(false),
 });
 
 export type ConfigFromServerSchema = z.infer<typeof configFromServerSchema>;
@@ -155,6 +155,8 @@ export const configFromServerSchema = configSchema
   })
   .extend({
     contentTypes: configContentTypeSchema.array(),
+    contentReleasesAvailable: z.boolean().default(false),
+    contentReleasesHasCondition: z.boolean().default(false),
   });
 
 export const localeSchema = z.object({

@@ -1,7 +1,7 @@
 interface NavigationLocation {
   pathname: string;
   search: string;
-};
+}
 
 /**
  * Same rule as the Content Manager leave prompt: block when the navigation

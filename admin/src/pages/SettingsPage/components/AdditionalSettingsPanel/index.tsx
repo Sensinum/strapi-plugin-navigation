@@ -66,6 +66,25 @@ export const AdditionalSettingsPanel = () => {
           </Grid.Item>
           <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
             <Field
+              name="contentReleases"
+              label={formatMessage(getTrad('pages.settings.form.contentReleases.label'))}
+              hint={formatMessage(getTrad('pages.settings.form.contentReleases.hint'))}
+            >
+              <Toggle
+                width="100%"
+                name="contentReleases"
+                checked={Boolean(values.contentReleases)}
+                onChange={(eventOrPath: FormChangeEvent) =>
+                  handleChange(eventOrPath, !values.contentReleases, onChange)
+                }
+                onLabel={formatMessage(getTrad('components.toggle.enabled'))}
+                offLabel={formatMessage(getTrad('components.toggle.disabled'))}
+                disabled={restartStatus.required || !configQuery.data?.contentReleasesAvailable}
+              />
+            </Field>
+          </Grid.Item>
+          <Grid.Item col={4} s={12} xs={12} direction="column" alignItems="stretch">
+            <Field
               name="audienceFieldChecked"
               label={formatMessage(getTrad('pages.settings.form.audience.label'))}
               hint={formatMessage(getTrad('pages.settings.form.audience.hint'))}

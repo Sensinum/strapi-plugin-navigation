@@ -22,6 +22,7 @@ export type {
 } from './config';
 export * from './content-type';
 export type * from './navigation';
+export type * from './snapshot';
 export {
   audienceDBSchema,
   navigationDBSchema,
@@ -32,6 +33,13 @@ export {
   updateNavigationItemSchema,
   updateNavigationItemsSchema,
 } from './navigation';
+export {
+  navigationViewSchema,
+  snapshotPayloadSchema,
+  snapshotRecordSchema,
+  snapshotTreeItemSchema,
+  snapshotViewSchema,
+} from './snapshot';
 
 const applySchemaRefineHigher =
   <Schema>(baseGetter: () => Schema, updater: (schema: Schema) => void) =>

@@ -5,11 +5,17 @@ import { configSetup } from './config';
 import { navigationSetup } from './i18n';
 import { setupPermissions } from './permissions';
 import { graphQLSetup } from './graphql';
-import { getPluginService, removeNavigationsWithoutDefaultLocale } from './utils';
+import { backfillSnapshotsFromLive, navigationReleasesActive } from './services/releases';
+import { removeNavigationsWithoutDefaultLocale } from './utils';
 
 const bootstrap = async (context: { strapi: Core.Strapi }) => {
   await removeNavigationsWithoutDefaultLocale(context);
   await configSetup(context);
+
+  if (await navigationReleasesActive(context)) {
+    await backfillSnapshotsFromLive(context);
+  }
+
   await navigationSetup(context);
   await setupPermissions(context);
   await graphQLSetup(context);

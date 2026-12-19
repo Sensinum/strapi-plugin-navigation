@@ -1,7 +1,7 @@
 import {
   CreateNavigationSchema,
-  NavigationDBSchema,
   NavigationPluginConfigDBSchema,
+  NavigationView,
   UpdateNavigationSchema,
 } from '../../schemas';
 import { AuditLogContext } from './utils';
@@ -48,8 +48,8 @@ export interface FillFromOtherLocaleInput {
 }
 
 export interface I18nNavigationContentsCopyInput {
-  target: NavigationDBSchema;
-  source: NavigationDBSchema;
+  target: NavigationView;
+  source: NavigationView;
 }
 
 export interface ReadNavigationItemFromLocaleInput {
@@ -61,4 +61,30 @@ export interface ReadNavigationItemFromLocaleInput {
 export interface GetContentTypeItemsInput {
   uid: string;
   query: Record<string, unknown>;
+}
+
+export interface PublishInput {
+  documentId: string;
+  locale: string;
+}
+
+export interface DiscardInput {
+  documentId: string;
+  locale: string;
+}
+
+export interface AttachToReleaseInput {
+  documentId: string;
+  locale: string;
+  releaseId: number;
+}
+
+export interface CreateReleaseInput {
+  documentId: string;
+  locale: string;
+  name: string;
+  scheduledAt?: string | null;
+  timezone?: string | null;
+  releaseCondition?: 'all_or_nothing' | 'allow_partial' | null;
+  user: { id: number };
 }

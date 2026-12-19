@@ -7,19 +7,19 @@ export const setupPermissions = async ({ strapi }: { strapi: Core.Strapi }) => {
     {
       section: 'plugins',
       displayName: 'Read',
-      uid: permissions.navigation.read,
+      uid: permissions.navigation.read[1],
       pluginName: 'navigation',
     },
     {
       section: 'plugins',
       displayName: 'Update',
-      uid: permissions.navigation.update,
+      uid: permissions.navigation.update[1],
       pluginName: 'navigation',
     },
     {
       section: 'plugins',
       displayName: 'Settings',
-      uid: permissions.navigation.settings,
+      uid: permissions.navigation.settings[1],
       pluginName: 'navigation',
     },
   ];

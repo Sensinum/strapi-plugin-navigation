@@ -17,9 +17,7 @@ export type NavigationItemCustomFieldSelect = z.infer<typeof navigationItemCusto
 const navigationItemCustomFieldSelect = navigationCustomFieldBase.extend({
   type: z.literal('select'),
   multi: z.boolean(),
-  options: z
-    .array(z.string(), { error: 'requiredError' })
-    .min(1, { error: 'requiredError' }),
+  options: z.array(z.string(), { error: 'requiredError' }).min(1, { error: 'requiredError' }),
 });
 
 export type NavigationItemCustomFieldPrimitive = z.infer<typeof navigationItemCustomFieldPrimitive>;
@@ -73,4 +71,5 @@ export const configSchema = z.object({
   preferCustomContentTypes: z.boolean(),
   isCacheEnabled: z.boolean().optional(),
   isCachePluginEnabled: z.boolean().optional(),
+  contentReleases: z.boolean().default(false),
 });
