@@ -60,9 +60,7 @@ export const NavigationDndProvider = ({ children }: PropsWithChildren) => {
 
   const handleDragStart = ({ active }: DragStartEvent) => {
     clearDragState();
-    keyboardIndexRef.current = hasSortableData(active)
-      ? active.data.current.sortable.index
-      : null;
+    keyboardIndexRef.current = hasSortableData(active) ? active.data.current.sortable.index : null;
   };
 
   const handleDragMove = ({ delta, activatorEvent }: DragMoveEvent) => {
@@ -84,8 +82,7 @@ export const NavigationDndProvider = ({ children }: PropsWithChildren) => {
   };
 
   const handleDragEnd = ({ active, over }: DragEndEvent) => {
-    const dropTarget =
-      over && over.id !== active.id ? over : lastOverRef.current;
+    const dropTarget = over && over.id !== active.id ? over : lastOverRef.current;
     clearDragState();
 
     if (!dropTarget) {
@@ -106,8 +103,7 @@ export const NavigationDndProvider = ({ children }: PropsWithChildren) => {
       return;
     }
 
-    const newOrder =
-      activeOrder < overOrder ? overOrder + 0.5 : overOrder - 0.5;
+    const newOrder = activeOrder < overOrder ? overOrder + 0.5 : overOrder - 0.5;
 
     activeData.onItemReOrder({
       item: {

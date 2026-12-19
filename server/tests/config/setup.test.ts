@@ -58,6 +58,7 @@ describe('Navigation', () => {
             isCacheEnabled: expect.any(Boolean),
             pathDefaultFields: expect.any(Object),
             preferCustomContentTypes: false,
+            contentReleases: false,
           });
         });
 

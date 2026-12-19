@@ -35,6 +35,7 @@ describe('Navigation', () => {
             pathDefaultFields: [],
             preferCustomContentTypes: false,
             isCacheEnabled: false,
+            contentReleases: false,
           } satisfies ConfigSchema,
         },
         {

@@ -501,6 +501,7 @@ describe('Navigation', () => {
             isCacheEnabled: faker.datatype.boolean(),
             pathDefaultFields: {},
             preferCustomContentTypes: faker.datatype.boolean(),
+            contentReleases: false,
           };
           const mockAdminService = asProxy<AdminService>({
             updateConfig: jest.fn(),
@@ -1010,6 +1011,114 @@ describe('Navigation', () => {
               })
             );
           }).rejects.toThrow();
+        });
+      });
+
+      describe('release handlers', () => {
+        const badRequest = jest.fn();
+
+        beforeEach(() => {
+          badRequest.mockReset();
+        });
+
+        it('publishes a snapshot locale', async () => {
+          const publish = jest.fn().mockResolvedValue({ documentId: 'snap' });
+          (getPluginService as jest.Mock).mockReturnValue(asProxy<AdminService>({ publish }));
+          const adminController = buildAdminController({ strapi });
+
+          await expect(
+            adminController.publish(
+              asProxy<KoaContext & KoaContextExtension>({
+                params: { documentId: 'snap' },
+                request: asProxy<KoaContextExtension['request']>({ body: { locale: 'en' } }),
+              })
+            )
+          ).resolves.toEqual({ documentId: 'snap' });
+          expect(publish).toHaveBeenCalledWith({ documentId: 'snap', locale: 'en' });
+        });
+
+        it('returns 400 when publish is refused', async () => {
+          const publish = jest
+            .fn()
+            .mockRejectedValue(new InvalidParamNavigationError('Content Releases are not enabled'));
+          (getPluginService as jest.Mock).mockReturnValue(asProxy<AdminService>({ publish }));
+          const adminController = buildAdminController({ strapi });
+
+          await adminController.publish(
+            asProxy<KoaContext & KoaContextExtension>({
+              params: { documentId: 'snap' },
+              request: asProxy<KoaContextExtension['request']>({ body: { locale: 'en' } }),
+              badRequest,
+            })
+          );
+
+          expect(badRequest).toHaveBeenCalledWith('Content Releases are not enabled');
+        });
+
+        it('discards a snapshot locale and lists planned releases', async () => {
+          const discard = jest.fn().mockResolvedValue({ documentId: 'snap' });
+          const listReleases = jest.fn().mockResolvedValue([{ id: 1, name: 'Launch' }]);
+          (getPluginService as jest.Mock).mockReturnValue(
+            asProxy<AdminService>({ discard, listReleases })
+          );
+          const adminController = buildAdminController({ strapi });
+
+          await expect(
+            adminController.discard(
+              asProxy<KoaContext & KoaContextExtension>({
+                params: { documentId: 'snap' },
+                request: asProxy<KoaContextExtension['request']>({ body: { locale: 'en' } }),
+              })
+            )
+          ).resolves.toEqual({ documentId: 'snap' });
+          await expect(adminController.listReleases()).resolves.toEqual([
+            { id: 1, name: 'Launch' },
+          ]);
+        });
+
+        it('creates a release and attaches a snapshot to an existing release', async () => {
+          const createRelease = jest.fn().mockResolvedValue({ releaseId: 8 });
+          const attachToRelease = jest.fn().mockResolvedValue({ releaseId: 4 });
+          (getPluginService as jest.Mock).mockReturnValue(
+            asProxy<AdminService>({ createRelease, attachToRelease })
+          );
+          const adminController = buildAdminController({ strapi });
+
+          await expect(
+            adminController.createRelease(
+              asProxy<KoaContext & KoaContextExtension>({
+                request: asProxy<KoaContextExtension['request']>({
+                  body: { documentId: 'snap', locale: 'en', name: 'Launch' },
+                }),
+                state: { user: { id: 1 } },
+              })
+            )
+          ).resolves.toEqual({ releaseId: 8 });
+          await expect(
+            adminController.addToRelease(
+              asProxy<KoaContext & KoaContextExtension>({
+                request: asProxy<KoaContextExtension['request']>({
+                  body: { documentId: 'snap', locale: 'en', releaseId: 4 },
+                }),
+              })
+            )
+          ).resolves.toEqual({ releaseId: 4 });
+        });
+
+        it('rejects a publish request without a locale', async () => {
+          (getPluginService as jest.Mock).mockReturnValue(
+            asProxy<AdminService>({ publish: jest.fn() })
+          );
+          const adminController = buildAdminController({ strapi });
+
+          await expect(
+            adminController.publish(
+              asProxy<KoaContext & KoaContextExtension>({
+                params: { documentId: 'snap' },
+                request: asProxy<KoaContextExtension['request']>({ body: {} }),
+              })
+            )
+          ).rejects.toThrow();
         });
       });
 

@@ -11,10 +11,7 @@ import {
 import Wrapper from './Wrapper';
 import { type NavigationItemFormSchema } from '../NavigationItemForm';
 import { mapServerNavigationItem } from '../../utils';
-import {
-  getNavigationItemSortableId,
-  getNavigationItemStructureId,
-} from '../../../../utils/dnd';
+import { getNavigationItemSortableId, getNavigationItemStructureId } from '../../../../utils/dnd';
 
 interface Props {
   isParentAttachedToMenu?: boolean;

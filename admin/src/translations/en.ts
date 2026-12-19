@@ -21,6 +21,18 @@ const en = {
     cta: {
       cancel: 'Cancel',
       save: 'Save',
+      publish: 'Publish',
+      discard: 'Discard draft',
+      addToRelease: 'Add to release',
+      release: {
+        existing: 'Planned release',
+        name: 'New release name',
+        schedule: 'Schedule (ISO date)',
+        timezone: 'Timezone',
+        mode: 'Release mode',
+        allRequired: 'All required',
+        allowPartial: 'Allow partial',
+      },
       cache: {
         purge: 'Purge cache',
       },
@@ -278,6 +290,10 @@ const en = {
         cascadeMenuAttached: {
           label: 'Cascade menu attached',
           hint: 'Disable if you don\'t want "Menu attached" to cascade on child items',
+        },
+        contentReleases: {
+          label: 'Content Releases',
+          hint: 'Save menus as drafts and publish them now or in a Strapi release. Requires Content Releases.',
         },
         preferCustomContentTypes: {
           label: 'Prefer API Content Types',

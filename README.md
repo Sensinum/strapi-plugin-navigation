@@ -171,6 +171,7 @@ Config for this plugin is stored as a part of the `config/plugins.{js|ts}` or `c
 - `pathDefaultFields` - The attribute to copy the default path from per content type. Syntax: `'api::<collection name>.<content type name>': ['url_slug', 'path']`. If you leave it empty, the default path is generated based on the ID.
 - `gql` - If you're using GraphQL that's the right place to put all necessary settings. More **[ here ](#gql-configuration)**
 - `cascadeMenuAttached` - If you don't want "Menu attached" to cascade on child items set this value `Disabled`.
+- `contentReleases` - Opt in to draft menus that can be published now or added to a Strapi Content Release. Requires the Content Releases plugin (Growth or Enterprise). Default `false`. While it is on, Save stores a draft and the public menu changes when that draft is published. Turning it off publishes every pending draft in one transaction; if any publish fails, the flag stays on.
 
 ### Properties
 

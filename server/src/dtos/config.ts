@@ -37,4 +37,7 @@ export type NavigationPluginConfigDTO = Pick<
   isGQLPluginEnabled: boolean | undefined;
   isCachePluginEnabled: boolean | undefined;
   isCacheEnabled: boolean | undefined;
+  contentReleases: boolean;
+  contentReleasesAvailable: boolean;
+  contentReleasesHasCondition: boolean;
 };

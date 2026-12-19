@@ -14,9 +14,7 @@ interface IProps {
 }
 
 const TextArrayInput: React.FC<IProps> = ({ onChange, initialValue, ...props }) => {
-  const [value, setValue] = useState(
-    isArray(initialValue) ? initialValue.join(';') : ''
-  );
+  const [value, setValue] = useState(isArray(initialValue) ? initialValue.join(';') : '');
 
   const handleOnChange = (event: { target: { value?: string } }) => {
     const newValue: string = event?.target.value ?? '';

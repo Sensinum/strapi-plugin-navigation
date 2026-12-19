@@ -12,6 +12,7 @@ export default async ({ strapi }: { strapi: Core.Strapi }) => {
   extensionService.shadowCRUD('plugin::navigation.audience').disable();
   extensionService.shadowCRUD('plugin::navigation.navigation').disable();
   extensionService.shadowCRUD('plugin::navigation.navigation-item').disable();
+  extensionService.shadowCRUD('plugin::navigation.navigation-snapshot').disable();
   extensionService.shadowCRUD('plugin::navigation.navigations-items-related').disable();
 
   const commonService = getPluginService({ strapi }, 'common');

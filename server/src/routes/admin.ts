@@ -12,7 +12,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('read')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.read)],
             },
           },
         ],
@@ -27,7 +27,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('update')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.update)],
             },
           },
         ],
@@ -42,7 +42,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('read')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.read)],
             },
           },
         ],
@@ -57,7 +57,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('settings')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.settings)],
             },
           },
         ],
@@ -72,7 +72,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('settings')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.settings)],
             },
           },
         ],
@@ -88,6 +88,93 @@ const routes = {
     },
     {
       method: 'GET',
+      path: '/releases',
+      handler: 'admin.listReleases',
+      config: {
+        policies: [
+          {
+            name: 'admin::hasPermissions',
+            config: {
+              actions: [
+                pluginPermissions.render(pluginPermissions.navigation.read),
+                pluginPermissions.render(pluginPermissions.contentReleases.read),
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      method: 'POST',
+      path: '/releases',
+      handler: 'admin.createRelease',
+      config: {
+        policies: [
+          {
+            name: 'admin::hasPermissions',
+            config: {
+              actions: [
+                pluginPermissions.render(pluginPermissions.navigation.update),
+                pluginPermissions.render(pluginPermissions.contentReleases.read),
+                pluginPermissions.render(pluginPermissions.contentReleases.create),
+                pluginPermissions.render(pluginPermissions.contentReleases.createAction),
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      method: 'POST',
+      path: '/releases/actions',
+      handler: 'admin.addToRelease',
+      config: {
+        policies: [
+          {
+            name: 'admin::hasPermissions',
+            config: {
+              actions: [
+                pluginPermissions.render(pluginPermissions.navigation.update),
+                pluginPermissions.render(pluginPermissions.contentReleases.read),
+                pluginPermissions.render(pluginPermissions.contentReleases.createAction),
+              ],
+            },
+          },
+        ],
+      },
+    },
+    {
+      method: 'POST',
+      path: '/:documentId/publish',
+      handler: 'admin.publish',
+      config: {
+        policies: [
+          {
+            name: 'admin::hasPermissions',
+            config: {
+              actions: [pluginPermissions.render(pluginPermissions.navigation.update)],
+            },
+          },
+        ],
+      },
+    },
+    {
+      method: 'POST',
+      path: '/:documentId/discard',
+      handler: 'admin.discard',
+      config: {
+        policies: [
+          {
+            name: 'admin::hasPermissions',
+            config: {
+              actions: [pluginPermissions.render(pluginPermissions.navigation.update)],
+            },
+          },
+        ],
+      },
+    },
+    {
+      method: 'GET',
       path: '/:documentId',
       handler: 'admin.getById',
       config: {
@@ -95,7 +182,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('read')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.read)],
             },
           },
         ],
@@ -110,7 +197,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('update')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.update)],
             },
           },
         ],
@@ -125,7 +212,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('update')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.update)],
             },
           },
         ],
@@ -156,7 +243,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('settings')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.settings)],
             },
           },
         ],
@@ -171,7 +258,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('settings')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.settings)],
             },
           },
         ],
@@ -186,7 +273,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('update')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.update)],
             },
           },
         ],
@@ -201,7 +288,7 @@ const routes = {
           {
             name: 'admin::hasPermissions',
             config: {
-              actions: [pluginPermissions.render('read')],
+              actions: [pluginPermissions.render(pluginPermissions.navigation.read)],
             },
           },
         ],

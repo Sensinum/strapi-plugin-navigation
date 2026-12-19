@@ -185,6 +185,92 @@ export default function adminController(context: { strapi: Core.Strapi }) {
         .then((slug) => ({ slug }));
     },
 
+    async publish(ctx: KoaContext & KoaContextExtension) {
+      const { documentId } = ctx.params;
+      const body = z.object({ locale: z.string().min(1) }).parse(ctx.request.body);
+
+      try {
+        return await this.getAdminService().publish({
+          documentId: idSchema.parse(documentId),
+          locale: body.locale,
+        });
+      } catch (error) {
+        if (error instanceof InvalidParamNavigationError) {
+          return ctx.badRequest(error.message);
+        }
+
+        throw error;
+      }
+    },
+
+    async discard(ctx: KoaContext & KoaContextExtension) {
+      const { documentId } = ctx.params;
+      const body = z.object({ locale: z.string().min(1) }).parse(ctx.request.body);
+
+      try {
+        return await this.getAdminService().discard({
+          documentId: idSchema.parse(documentId),
+          locale: body.locale,
+        });
+      } catch (error) {
+        if (error instanceof InvalidParamNavigationError) {
+          return ctx.badRequest(error.message);
+        }
+
+        throw error;
+      }
+    },
+
+    listReleases() {
+      return this.getAdminService().listReleases();
+    },
+
+    async createRelease(ctx: KoaContext & KoaContextExtension) {
+      const body = z
+        .object({
+          documentId: z.string().min(1),
+          locale: z.string().min(1),
+          name: z.string().min(1),
+          scheduledAt: z.string().nullable().optional(),
+          timezone: z.string().nullable().optional(),
+          releaseCondition: z.enum(['all_or_nothing', 'allow_partial']).nullable().optional(),
+        })
+        .parse(ctx.request.body);
+
+      try {
+        return await this.getAdminService().createRelease({
+          ...body,
+          user: ctx.state.user,
+        });
+      } catch (error) {
+        if (error instanceof InvalidParamNavigationError) {
+          return ctx.badRequest(error.message);
+        }
+
+        throw error;
+      }
+    },
+
+    async addToRelease(ctx: KoaContext & KoaContextExtension) {
+      const body = z
+        .object({
+          documentId: z.string().min(1),
+          locale: z.string().min(1),
+          releaseId: z.number(),
+        })
+        .parse(ctx.request.body);
+
+      try {
+        return await this.getAdminService().attachToRelease(body);
+      } catch (error) {
+        if (error instanceof InvalidParamNavigationError) {
+          return ctx.badRequest(error.message);
+        }
+
+        throw error;
+      }
+    },
+
     settingsLocale() {
       return this.getCommonService().readLocale();
     },

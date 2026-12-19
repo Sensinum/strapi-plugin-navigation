@@ -17,6 +17,7 @@ import { NavigationSchema } from '../../../../api/validators';
 import { getTrad } from '../../../../translations';
 import { Effect } from '../../../../types';
 import { useConfig, usePluginMediaQuery } from '../../hooks';
+import { ReleaseActions } from './ReleaseActions';
 import { useNavigationManager } from './hooks';
 
 const StyledGridItem = styled(Grid.Item)<{
@@ -216,6 +217,13 @@ export const NavigationHeader: React.FC<Props> = ({
                   </>
                 )}
               </Grid.Root>
+              <ReleaseActions
+                activeNavigation={activeNavigation}
+                currentLocale={currentLocale}
+                structureHasChanged={structureHasChanged}
+                structureHasErrors={structureHasErrors}
+                canUpdate={canUpdate}
+              />
             </Box>
             {canUpdate && navigationManagerModal}
           </Flex>

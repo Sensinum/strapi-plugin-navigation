@@ -1,5 +1,6 @@
 import { getFetchClient } from '@strapi/strapi/admin';
 import { once } from 'lodash';
+import * as z from 'zod';
 import { strapiContentTypeSchema } from '../schemas';
 import {
   NavigationPluginConfigSchema,
@@ -41,6 +42,46 @@ export const getApiClient = once((fetch: ReturnType<typeof getFetchClient>) => (
       .put(`/${URL_PREFIX}/${body.documentId}`, body)
       .then(({ data }) => data)
       .then(navigationSchema.parse);
+  },
+
+  async publish(documentId: string, locale: string) {
+    return fetch
+      .post(`/${URL_PREFIX}/${documentId}/publish`, { locale })
+      .then(({ data }) => navigationSchema.parse(data));
+  },
+
+  async discard(documentId: string, locale: string) {
+    return fetch
+      .post(`/${URL_PREFIX}/${documentId}/discard`, { locale })
+      .then(({ data }) => navigationSchema.parse(data));
+  },
+
+  async listReleases() {
+    return fetch.get(`/${URL_PREFIX}/releases`).then(({ data }) =>
+      z
+        .object({
+          id: z.number(),
+          name: z.string(),
+          scheduledAt: z.string().nullable().optional(),
+          timezone: z.string().nullable().optional(),
+        })
+        .array()
+        .parse(data)
+    );
+  },
+
+  async addToRelease(body: {
+    documentId: string;
+    locale: string;
+    releaseId?: number;
+    name?: string;
+    scheduledAt?: string | null;
+    timezone?: string | null;
+    releaseCondition?: 'all_or_nothing' | 'allow_partial' | null;
+  }) {
+    const path = body.releaseId ? `/${URL_PREFIX}/releases/actions` : `/${URL_PREFIX}/releases`;
+
+    return fetch.post(path, body).then(({ data }) => data);
   },
 
   purge({ documentId, withLangVersions }: { documentId?: string; withLangVersions?: boolean }) {

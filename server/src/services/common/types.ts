@@ -1,6 +1,11 @@
 import { UID } from '@strapi/strapi';
 import { CreateBranchNavigationItemDTO, NavigationDTO, NavigationItemDTO } from '../../dtos';
-import { NavigationDBSchema, NavigationItemDBSchema, NavigationItemsDBSchema } from '../../schemas';
+import {
+  NavigationDBSchema,
+  NavigationItemDBSchema,
+  NavigationItemsDBSchema,
+  SnapshotTreeItem,
+} from '../../schemas';
 import {
   ContentType,
   Effect,
@@ -33,7 +38,7 @@ export interface MapToNavigationItemDTOInput {
 }
 
 export interface CreateBranchInput {
-  navigationItems: CreateBranchNavigationItemDTO[];
+  navigationItems: Array<CreateBranchNavigationItemDTO | SnapshotTreeItem>;
   masterEntity: NavigationDBSchema | undefined;
   parentItem: NavigationItemDBSchema | undefined;
   action: NavigationAction;
